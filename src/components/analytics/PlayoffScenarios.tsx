@@ -60,19 +60,37 @@ export default function PlayoffScenarios({
   const rows = [...result.teams.values()].sort((a, b) => b.odds - a.odds || a.teamId - b.teamId);
   const list = (ids: number[], joiner: string) => ids.map(nameOf).join(ids.length > 2 ? ", " : ` ${joiner} `);
 
+  // the tie that costs a team the most when it wins out: who it has to outscore, and where it stands today
+  const tieText = (t: TeamScenario): string => {
+    const tie = t.tie;
+    if (!tie) return "";
+    const rivals = tie.rivalIds;
+    const size = rivals.length + 1;
+    const need = tie.mustBeat >= rivals.length
+      ? `outscore ${list(rivals, "and")}`
+      : tie.mustBeat === 1 ? `outscore ${list(rivals, "or")}` : `finish ahead of at least ${tie.mustBeat} of ${list(rivals, "and")}`;
+    const where = size === 2 ? "a two-way tie" : `a ${size}-way tie for ${tie.slots} spot${tie.slots > 1 ? "s" : ""}`;
+    const so = tie.vs.map((v) => {
+      const gap = Math.abs(v.pfGap).toFixed(0);
+      const meet = v.h2h.games > 0 ? `, head-to-head ${v.h2h.wins}-${v.h2h.games - v.h2h.wins}` : "";
+      return `vs ${nameOf(v.teamId)} ${v.everyWeek.wins}-${v.everyWeek.losses}${v.everyWeek.ties > 0 ? `-${v.everyWeek.ties}` : ""} every week, ${v.pfGap >= 0 ? "ahead" : "behind"} by ${gap} pts${meet}`;
+    }).join("; ");
+    return ` If ${list(rivals, "and")} also finish on ${tie.wins} wins (${where}), ${nameOf(t.teamId)} has to ${need}: record if they all played each other every week first, then total points. So far: ${so}.`;
+  };
+
   const takes = (t: TeamScenario): string => {
     if (t.status === "clinched") return "Clinched a spot.";
     if (t.status === "eliminated") return "Can't make it.";
     const wo = t.winOut;
     if (!wo) return `${fmtOdds(t.odds)} with the results picked.`;
     switch (t.status) {
-      case "own": return t.openGames === 0 ? "In." : wo.min >= 0.9999 ? "Wins out and is in, whatever else happens." : `Wins out and is in (${fmtOdds(wo.min)} in the worst case, if every tiebreaker goes against them).`;
-      case "own-tiebreak": return `Wins out and is in ${fmtOdds(wo.pct)} of the time; a tiebreaker decides the rest.`;
+      case "own": return t.openGames === 0 ? "In." : wo.min >= 0.9999 ? "Wins out and is in, whatever else happens." : `Wins out and is in (${fmtOdds(wo.min)} in the worst case, if every tiebreaker goes against them).${tieText(t)}`;
+      case "own-tiebreak": return `Wins out and is in ${fmtOdds(wo.pct)} of the time; a tiebreaker decides the rest.${tieText(t)}`;
       case "help":
-        if (t.help?.kind === "any") return `Wins out and needs ${t.help.teamIds.length === 1 ? `${nameOf(t.help.teamIds[0])} to lose` : `any one of ${list(t.help.teamIds, "or")} to lose`} (in their other games). Winning out is in ${fmtOdds(wo.pct)} overall.`;
-        if (t.help?.kind === "both") return `Wins out and needs both ${list(t.help.teamIds, "and")} to lose. Winning out is in ${fmtOdds(wo.pct)} overall.`;
-        return `Wins out and needs a particular mix of other results (${fmtOdds(wo.pct)} given the odds of each).`;
-      default: return `Even winning out only gets in ${fmtOdds(wo.pct)} of the time; needs a lot of help.`;
+        if (t.help?.kind === "any") return `Wins out and needs ${t.help.teamIds.length === 1 ? `${nameOf(t.help.teamIds[0])} to lose` : `any one of ${list(t.help.teamIds, "or")} to lose`} (in their other games). Winning out is in ${fmtOdds(wo.pct)} overall.${tieText(t)}`;
+        if (t.help?.kind === "both") return `Wins out and needs both ${list(t.help.teamIds, "and")} to lose. Winning out is in ${fmtOdds(wo.pct)} overall.${tieText(t)}`;
+        return `Wins out and needs a particular mix of other results (${fmtOdds(wo.pct)} given the odds of each).${tieText(t)}`;
+      default: return `Even winning out only gets in ${fmtOdds(wo.pct)} of the time; needs a lot of help.${tieText(t)}`;
     }
   };
 

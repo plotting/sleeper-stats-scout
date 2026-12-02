@@ -71,6 +71,15 @@ test('exact scenarios: one week left, four teams, top two make it', () => {
   const t2 = res.teams.get(2)!;
   assert.ok(t2.winOut!.max >= 0.99 && t2.winOut!.min < 0.99, JSON.stringify(t2.winOut));
   assert.equal(t2.status, 'help');
+  // when team 2 wins out and team 3 wins too, it is a three-way tie at 8 wins for two spots: it has to beat at least one of 1 and 3
+  assert.ok(t2.tie, 'a tie is reported');
+  assert.deepEqual([...t2.tie!.rivalIds].sort(), [1, 3]);
+  assert.equal(t2.tie!.slots, 2);
+  assert.equal(t2.tie!.mustBeat, 1);
+  assert.equal(t2.tie!.wins, 8);
+  const vs1 = t2.tie!.vs.find((v) => v.teamId === 1)!;
+  assert.equal(vs1.pfGap, 990 - 1000); // points so far, this team minus the rival
+  assert.deepEqual(vs1.everyWeek, { wins: 0, losses: 1, ties: 0 }); // week 13: 70 vs 120
   assert.deepEqual(t2.help, { kind: 'any', teamIds: [3] });
   // losing leaves it needing team 3 to lose too and then winning the tiebreak: far from certain
   assert.ok(t2.byWins.find((b) => b.wins === 0)!.pct < 0.5);

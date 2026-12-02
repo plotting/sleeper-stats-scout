@@ -48,7 +48,24 @@ export interface TeamScenario {
   byWins: Array<{ wins: number; pct: number }>;
   /** other teams whose loss (in a game not against this team) settles it when this team wins out */
   help: { kind: 'any' | 'both'; teamIds: number[] } | null;
+  /** when winning out still leaves a tie to be broken: the tie that costs this team the most, and where it stands in it today */
+  tie: TieScenario | null;
   status: 'clinched' | 'own' | 'own-tiebreak' | 'help' | 'long-shot' | 'eliminated';
+}
+
+export interface TieScenario {
+  /** the other teams in the tie */
+  rivalIds: number[];
+  /** spots left for the tied teams (including this one) */
+  slots: number;
+  /** wins the tied teams finish on */
+  wins: number;
+  /** share of this team's missed chances (when it wins out) that come from this tie */
+  share: number;
+  /** how many of the rivals this team has to finish ahead of in the tiebreakers to get a spot */
+  mustBeat: number;
+  /** today's standing against each rival: every-week record so far, points-for gap (this team minus rival), actual head-to-head so far */
+  vs: Array<{ teamId: number; everyWeek: { wins: number; losses: number; ties: number }; pfGap: number; h2h: { wins: number; games: number } }>;
 }
 
 export interface ScenarioResult {
@@ -163,6 +180,9 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
 
   const sample = normal(rng);
   const probIn = new Float32Array(outcomes * n);
+  const tieMask = new Uint32Array(outcomes); // who was in the tiebreak
+  const tieSlots = new Uint8Array(outcomes);
+  const tieWins = new Float32Array(outcomes);
   const weight = new Float64Array(outcomes);
   const wins = new Float64Array(n);
   const mat = baseMat.map((r) => r.slice());
@@ -189,6 +209,8 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
     const base = c * n;
     for (const i of order) if (wins[i] > cut) probIn[base + i] = 1;
     if (group.length <= slots) { for (const i of group) probIn[base + i] = 1; continue; }
+
+    tieMask[c] = group.reduce((m, i) => m | (1 << i), 0); tieSlots[c] = slots; tieWins[c] = cut;
 
     // tiebreak: sample scores for the open games given their results, plus the fixed ones
     let oi = 0;
@@ -263,6 +285,35 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
       }
     }
 
+    // the tie that costs this team the most when it wins out
+    let tie: TeamScenario['tie'] = null;
+    if (winOut && winOut.min < 0.9999) {
+      const lost = new Map<number, number>(); // tie mask -> weighted missed chance
+      let lostAll = 0;
+      for (const c of woCombos) {
+        if (!(tieMask[c] & (1 << ti))) continue;
+        const miss = weight[c] * (1 - probIn[c * n + ti]);
+        lost.set(tieMask[c], (lost.get(tieMask[c]) ?? 0) + miss); lostAll += miss;
+      }
+      let bestMask = 0, bestLost = 0;
+      for (const [m, v] of lost) if (v > bestLost) { bestLost = v; bestMask = m; }
+      if (bestMask !== 0 && lostAll > 0) {
+        const rep = woCombos.find((c) => tieMask[c] === bestMask && probIn[c * n + ti] < 0.9999)!;
+        const rivals = teams.map((_, i) => i).filter((i) => i !== ti && (bestMask & (1 << i)) !== 0);
+        const groupSize = rivals.length + 1;
+        const vs = rivals.map((ri) => {
+          let w = 0, l = 0, tt = 0;
+          const mine = req.pastScores.get(t.teamId), theirs = req.pastScores.get(teams[ri].teamId);
+          if (mine && theirs) for (const [wk, sc] of mine) { const o = theirs.get(wk); if (o == null) continue; if (sc > o) w++; else if (sc < o) l++; else tt++; }
+          return {
+            teamId: teams[ri].teamId, everyWeek: { wins: w, losses: l, ties: tt }, pfGap: t.pf - teams[ri].pf,
+            h2h: { wins: h2hW[ti * n + ri], games: h2hG[ti * n + ri] },
+          };
+        });
+        tie = { rivalIds: rivals.map((i) => teams[i].teamId), slots: tieSlots[rep], wins: tieWins[rep], share: bestLost / lostAll, mustBeat: Math.max(1, groupSize - tieSlots[rep]), vs };
+      }
+    }
+
     const clinched = lo >= 0.9999, eliminated = hi <= 0.0001;
     let status: TeamScenario['status'];
     if (clinched) status = 'clinched';
@@ -275,7 +326,7 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
     out.set(t.teamId, {
       teamId: t.teamId, odds, clinched, eliminated, openGames: mine.length, winOut,
       byWins: byWinsAcc.map((a, k) => ({ wins: k, pct: a.w > 0 ? a.pw / a.w : NaN })).filter((b) => Number.isFinite(b.pct)),
-      help, status,
+      help, tie, status,
     });
   });
 
