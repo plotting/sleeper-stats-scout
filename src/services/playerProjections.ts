@@ -49,7 +49,7 @@ const STREAMED_STD_MULTIPLIER = 1.3; // extra uncertainty for a sampled free age
 // (an 11-point projected edge read as ~66%); 16 gives ~23, so that edge reads ~63%.
 const BASELINE_TEAM_STD = 16;
 
-interface ProjectedPlayer {
+export interface ProjectedPlayer {
   playerId: string;
   position: string;
   hasGame: boolean;
@@ -114,20 +114,31 @@ export interface TeamWeekProjection {
   streamedCount: number;
 }
 
-interface RosterInput {
+export interface RosterInput {
   teamId: number;
   players: string[];
   starters: string[];
 }
 
-function projectTeamWeek(
+// A slot's starter can't be used when he has no game (bye) or no projection to speak of (out, inactive, not projected): a
+// 0.0 projection means nobody expects him to play, so the team replaces him rather than banking a zero.
+const canPlay = (p: ProjectedPlayer | undefined): p is ProjectedPlayer => !!p && p.hasGame && p.pts != null && p.pts > 0;
+
+/**
+ * One team's mean/std for one week. A starter who can't play is replaced from the bench; if nobody on the roster can fill
+ * the slot (say the only QB is on bye, or the defense is), the team is assumed to pick up the best waiver option at that
+ * position: the average of the top three available. Every team that needs the position that week gets the same pickup. The
+ * gap between the best and third-best waiver QB in a week is small, and handing them out in roster order would make the
+ * result depend on which team happens to be listed first.
+ */
+export function projectTeamWeek(
   roster: RosterInput,
   rosterPositions: string[],
   byId: Map<string, ProjectedPlayer>,
   freeAgentsByPos: Map<string, ProjectedPlayer[]>,
-  usedFreeAgents: Set<string>,
 ): TeamWeekProjection {
   const usedRosterPlayers = new Set<string>();
+  const usedFreeAgents = new Set<string>(); // only stops one team picking up the same player for two slots
   const bench = roster.players.filter((id) => !roster.starters.includes(id));
   let mean = 0;
   let varianceSum = 0;
@@ -141,14 +152,14 @@ function projectTeamWeek(
     const starterProj = starterId ? byId.get(starterId) : undefined;
     let chosen: ProjectedPlayer | undefined;
 
-    if (starterProj && starterProj.hasGame && starterProj.pts != null) {
+    if (canPlay(starterProj)) {
       chosen = starterProj;
     } else {
       benchedByeCount++;
       chosen = bench
         .map((id) => byId.get(id))
         .filter((p): p is ProjectedPlayer =>
-          !!p && !usedRosterPlayers.has(p.playerId) && p.hasGame && p.pts != null && eligible.includes(p.position))
+          canPlay(p) && !usedRosterPlayers.has(p.playerId) && eligible.includes(p.position))
         .sort((a, b) => (b.pts ?? 0) - (a.pts ?? 0))[0];
     }
 
@@ -202,16 +213,15 @@ export async function computeTeamWeekProjections(
   const rosteredIds = new Set(rosters.flatMap((r) => r.players));
   const freeAgentsByPos = new Map<string, ProjectedPlayer[]>();
   for (const r of rows) {
-    if (rosteredIds.has(r.playerId) || !r.hasGame || r.pts == null || !r.position) continue;
+    if (rosteredIds.has(r.playerId) || !r.hasGame || r.pts == null || r.pts <= 0 || !r.position) continue;
     if (!freeAgentsByPos.has(r.position)) freeAgentsByPos.set(r.position, []);
     freeAgentsByPos.get(r.position)!.push(r);
   }
   for (const list of freeAgentsByPos.values()) list.sort((a, b) => (b.pts ?? 0) - (a.pts ?? 0));
 
-  const usedFreeAgents = new Set<string>();
   const result = new Map<number, TeamWeekProjection>();
   for (const roster of rosters) {
-    result.set(roster.teamId, projectTeamWeek(roster, rosterPositions, byId, freeAgentsByPos, usedFreeAgents));
+    result.set(roster.teamId, projectTeamWeek(roster, rosterPositions, byId, freeAgentsByPos));
   }
   return result;
 }
