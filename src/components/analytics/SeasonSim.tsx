@@ -8,6 +8,7 @@ import type { MatchupScoresView } from "@/types/database";
 import { buildOddsInput, matchupWinProb } from "@/utils/playoffSimModel";
 import { simulateSeason, sampleSeason, gameKey, type GameLock } from "@/utils/seasonSim";
 import { fmtOdds } from "@/utils/oddsFormat";
+import PlayoffScenarios from "./PlayoffScenarios";
 import { getPlayoffBracketSize } from "@/utils/playoffRegistry";
 import { fetchLeague, fetchLeagueRosters, LEAGUE_ID } from "@/services/sleeperApi";
 import { buildRosterToTeamMap } from "@/services/sleeperSync";
@@ -209,6 +210,10 @@ export default function SeasonSim({
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="border-t border-white/10 pt-6">
+        <PlayoffScenarios matchups={matchups} teams={input.simTeams} games={input.futureGames} locks={simLocks} bracketSize={bracketSize} names={names} />
       </div>
     </div>
   );
