@@ -71,6 +71,8 @@ export interface Bucket {
   outIf: { kind: 'any' | 'both'; teamIds: number[] } | null;
   /** otherwise a tie decides it: the one that costs this team the most */
   tie: TieScenario | null;
+  /** every tie that matters (up to three), most likely first: results elsewhere can put different teams in it */
+  ties: TieScenario[];
 }
 
 export interface TieRow {
@@ -396,6 +398,7 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
 
       // the tie that costs the most when it isn't settled
       let tie: TieScenario | null = null;
+      let ties: TieScenario[] = [];
       if (!allOut) {
         // which tie matters most: by the chance it costs the team a spot, or, when the tiebreakers always go its way, by how likely it is
         const lost = new Map<number, number>(), seen = new Map<number, number>();
@@ -407,12 +410,10 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
           seen.set(tieMask[c], (seen.get(tieMask[c]) ?? 0) + weight[c]); seenAll += weight[c];
         }
         const useMiss = lostAll > 0;
-        let bestMask = 0, bestLost = 0;
-        for (const [m, v] of (useMiss ? lost : seen)) if (v > bestLost) { bestLost = v; bestMask = m; }
-        if (bestMask !== 0 && (useMiss ? lostAll : seenAll) > 0) {
-          const withMask = combos.filter((c) => tieMask[c] === bestMask);
+        const makeTie = (mask: number, share: number): TieScenario => {
+          const withMask = combos.filter((c) => tieMask[c] === mask);
           const rep = withMask.find((c) => !detIn(c)) ?? withMask[0];
-          const group = teams.map((_, i) => i).filter((i) => (bestMask & (1 << i)) !== 0);
+          const group = teams.map((_, i) => i).filter((i) => (mask & (1 << i)) !== 0);
           winnersFor(rep);
           const { lower, upper } = boundsFor(group);
           const rivals = group.filter((i) => i !== ti);
@@ -434,14 +435,22 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
               relation: (x === ti ? 'self' : sureAhead.includes(x) ? 'ahead' : sureBehind.includes(x) ? 'behind' : 'contested') as TieRow['relation'],
             };
           }).sort((p, q) => (q.everyWeek.wins + q.everyWeek.ties * 0.5) - (p.everyWeek.wins + p.everyWeek.ties * 0.5) || q.pf - p.pf);
-          tie = {
+          return {
             rivalIds: rivals.map((i) => teams[i].teamId), sureAhead: sureAhead.map((i) => teams[i].teamId), contested: contested.map((i) => teams[i].teamId),
-            slots: tieSlots[rep], wins: tieWins[rep], share: bestLost / (useMiss ? lostAll : seenAll), safe: withMask.every(detIn),
+            slots: tieSlots[rep], wins: tieWins[rep], share, safe: withMask.every(detIn),
             mustBeat: Math.max(1, contested.length + 1 - slotsLeft), table: rows,
           };
-        }
+        };
+        // different results elsewhere put different teams in the tie (say CJ or Marshall, whichever loses their game), and the
+        // combined record among the tied teams is different for each group, so every group that matters gets its own tie
+        // (picked by how often they happen, so a group that costs the team nothing but changes who it is up against still shows;
+        //  the one that costs the most comes first)
+        const masks = [...seen].filter(([m, v]) => m !== 0 && seenAll > 0 && v / seenAll >= 0.1)
+          .sort((x, y) => (lost.get(y[0]) ?? 0) - (lost.get(x[0]) ?? 0) || y[1] - x[1]).slice(0, 3);
+        ties = masks.map(([m, v]) => makeTie(m, v / seenAll));
+        tie = ties[0] ?? null;
       }
-      return { wins: k, pct: w > 0 ? pw / w : NaN, min: mn, max: mx, sure: allIn ? 'in' : allOut ? 'out' : null, safeIf, outIf, tie };
+      return { wins: k, pct: w > 0 ? pw / w : NaN, min: mn, max: mx, sure: allIn ? 'in' : allOut ? 'out' : null, safeIf, outIf, tie, ties };
     };
 
     const buckets = combosByWins.map((_, k) => analyse(k)).filter((b): b is Bucket => b != null && Number.isFinite(b.pct)).sort((a, b) => b.wins - a.wins);

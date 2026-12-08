@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import type { MatchupScoresView } from "@/types/database";
 import type { SimFutureGame } from "@/utils/playoffSimCore";
 import type { GameLock } from "@/utils/seasonSim";
-import { playoffScenarios, type Bucket, type TeamScenario, type TieScenario } from "@/utils/playoffScenarios";
+import { playoffScenarios, type Bucket, type TeamScenario, type TieRow, type TieScenario } from "@/utils/playoffScenarios";
 import { actualMatrix, weeklyScores } from "@/utils/seasonH2h";
 import { fmtOdds } from "@/utils/oddsFormat";
 
@@ -70,51 +70,50 @@ export default function PlayoffScenarios({
     return `${b.wins}-${open - b.wins}`;
   };
 
-  const tieBlock = (t: TeamScenario, tie: TieScenario, hasSafe: boolean) => {
+  const ord = (r: number) => (r === 1 ? "1st" : r === 2 ? "2nd" : r === 3 ? "3rd" : `${r}th`);
+  const rec = (e: { wins: number; losses: number; ties: number }) => `${e.wins}-${e.losses}${e.ties > 0 ? `-${e.ties}` : ""}`;
+
+  // One tie: who is in it, where the team stands today on the combined record among them, and (if it isn't settled) what it takes.
+  // Different results elsewhere put different teams in the tie, so a bucket can have several of these.
+  const tieBlock = (t: TeamScenario, tie: TieScenario, hasSafe: boolean, several: boolean, index: number) => {
     const me = nameOf(t.teamId);
     const size = tie.rivalIds.length + 1;
-    const where = size === 2 ? "a two-way tie" : `a ${size}-way tie for ${tie.slots} spot${tie.slots > 1 ? "s" : ""}`;
+    const rank = tie.table.findIndex((r) => r.relation === "self") + 1;
     const behind = tie.table.filter((r) => r.relation === "behind").map((r) => r.teamId);
     const spotsLeft = tie.slots - tie.sureAhead.length;
     const need = tie.mustBeat >= tie.contested.length
       ? `outscore ${list(tie.contested, "and")}`
       : tie.mustBeat === 1 ? `outscore ${list(tie.contested, "or")}` : `finish ahead of at least ${tie.mustBeat} of ${list(tie.contested, "and")}`;
-    const relationLabel: Record<string, string> = { self: "this team", ahead: "ahead for good", behind: "behind for good", contested: "still in play" };
+    // points only matter between teams level on the combined record
+    const level = (r: TieRow) => tie.table.some((o) => o !== r && o.everyWeek.wins === r.everyWeek.wins && o.everyWeek.ties === r.everyWeek.ties);
     return (
-      <li>
-        {tie.safe ? (
-          <>{where.charAt(0).toUpperCase() + where.slice(1)} on {tie.wins} wins is possible, but it can't cost {me} a spot: already ahead of <span className="font-medium text-slate-100">{behind.length > 0 ? list(behind, "and") : "enough of them"}</span> on the every-week record by more than the games left can change.</>
-        ) : (
-          <>
-            {hasSafe ? "Otherwise" : "Comes down to"} {where} on {tie.wins} wins.
-            {tie.sureAhead.length > 0 && <> {list(tie.sureAhead, "and")} {tie.sureAhead.length > 1 ? "are" : "is"} already ahead of {me} for good on the every-week record, so {tie.sureAhead.length > 1 ? "they take" : `${nameOf(tie.sureAhead[0])} takes`} {tie.sureAhead.length} of the {tie.slots} spots and beating {tie.sureAhead.length > 1 ? "them" : nameOf(tie.sureAhead[0])} doesn't help.</>}
-            {" "}{tie.sureAhead.length > 0 ? `For the last ${spotsLeft === 1 ? "spot" : `${spotsLeft} spots`}` : `For ${spotsLeft === 1 ? "the spot" : `one of the ${spotsLeft} spots`}`}, {me} has to <span className="font-medium text-slate-100">{need}</span>.
-          </>
-        )}
-        <table className="mt-1 text-[11px] text-slate-400">
-          <thead>
-            <tr className="text-slate-500">
-              <th className="pr-3 text-left font-normal"></th>
-              <th className="pr-3 text-left font-normal" title="Record if every tied team played every other tied team every week so far">Every week, tied teams</th>
-              <th className="pr-3 text-left font-normal" title="Total points scored so far">Points</th>
-              <th className="pr-3 text-left font-normal" title="Games actually played between the tied teams">Head-to-head</th>
-              <th className="text-left font-normal"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {tie.table.map((r) => (
-              <tr key={r.teamId} className={r.relation === "self" ? "text-slate-100" : undefined}>
-                <td className={cn("pr-3", r.relation === "self" ? "font-medium" : "text-slate-300")}>{nameOf(r.teamId)}</td>
-                <td className="pr-3 font-mono">{r.everyWeek.wins}-{r.everyWeek.losses}{r.everyWeek.ties > 0 ? `-${r.everyWeek.ties}` : ""}</td>
-                <td className="pr-3 font-mono">{r.pf.toFixed(0)}</td>
-                <td className="pr-3 font-mono">{r.h2h.games > 0 ? `${r.h2h.wins}-${r.h2h.games - r.h2h.wins}` : "—"}</td>
-                <td className="text-[10px] text-slate-500">{relationLabel[r.relation]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <span className="block mt-1 text-[10px] text-slate-500">
-          Tied teams are ranked on the combined every-week record against all the other tied teams (the games left add to it: each team scores a win for every tied team it outscores that week), then total points, then head-to-head, then a coin flip.
+      <li key={`tie-${index}`}>
+        <span className="font-medium text-slate-100">
+          {several ? (index === 0 ? "Most likely" : "Or") + ": " : ""}{size === 2 ? "a two-way tie" : `a ${size}-way tie for ${tie.slots} spot${tie.slots > 1 ? "s" : ""}`} with {list(tie.rivalIds, "and")}
+        </span>
+        <span className="text-slate-400"> on {tie.wins} wins</span>
+        <div className="mt-0.5 flex flex-wrap gap-1">
+          {tie.table.map((r) => (
+            <span
+              key={r.teamId}
+              title={`Combined every-week record against the other tied teams so far; ${r.pf.toFixed(0)} points${r.h2h.games > 0 ? `; head-to-head ${r.h2h.wins}-${r.h2h.games - r.h2h.wins}` : ""}`}
+              className={cn("font-mono text-[11px] px-1.5 py-0.5 rounded border",
+                r.relation === "self" ? "border-primary/50 bg-primary/10 text-slate-100" : r.relation === "ahead" ? "border-white/10 text-slate-300" : "border-white/5 text-slate-400")}
+            >
+              {nameOf(r.teamId)} {rec(r.everyWeek)}{level(r) ? ` · ${r.pf.toFixed(0)} pts` : ""}{r.relation === "ahead" ? " ✓" : ""}
+            </span>
+          ))}
+        </div>
+        <span className="block mt-0.5 text-slate-300">
+          {tie.safe ? (
+            <>Can't cost {me} a spot: already ahead of {behind.length > 0 ? list(behind, "and") : "enough of them"} on the every-week record by more than the games left can change.</>
+          ) : (
+            <>
+              Today {me} is {ord(rank)} of {size} on that record{rank <= tie.slots ? "" : ", outside the spots"}.
+              {tie.sureAhead.length > 0 && <> {list(tie.sureAhead, "and")} {tie.sureAhead.length > 1 ? "are" : "is"} already ahead for good, so {tie.sureAhead.length > 1 ? "they take" : "that takes"} {tie.sureAhead.length} of the {tie.slots} spots.</>}
+              {" "}{hasSafe && !several ? "Otherwise, " : ""}For {tie.sureAhead.length > 0 ? (spotsLeft === 1 ? "the last spot" : `the last ${spotsLeft} spots`) : (spotsLeft === 1 ? "the spot" : `one of the ${spotsLeft} spots`)}, {me} has to <span className="font-medium text-slate-100">{need}</span>.
+            </>
+          )}
         </span>
       </li>
     );
@@ -135,7 +134,7 @@ export default function PlayoffScenarios({
         <h3 className="text-sm font-semibold text-slate-300 mb-1">What each team needs to make the playoffs</h3>
         <p className="text-xs text-slate-500">
           Top {bracketSize} get in. Worked out from every possible result of the {result.openGames} game{result.openGames === 1 ? "" : "s"} still open ({result.outcomes.toLocaleString()} combinations), including any results you picked above.
-          Ties in wins use the league's order: record if the tied teams played each other every week, then total points, then the games they actually played each other, then a coin flip.
+          Ties in wins use the league's order: combined record if all the tied teams played all the other tied teams every week (the numbers next to each name; the games left add to it), then total points, then the games they actually played each other, then a coin flip. A ✓ means that team is already ahead of this one for good. Which teams are tied depends on results elsewhere, so each possible tie gets its own line.
           Tiebreakers that depend on points not yet scored are estimated from the same projections as the odds, so the percentages inside a tie are estimates; "in whatever else happens" and "out whatever else happens" are exact.
         </p>
       </div>
@@ -161,7 +160,7 @@ export default function PlayoffScenarios({
                       </div>
                       <ul className="mt-1.5 space-y-1.5 list-disc pl-4 text-xs text-slate-300 marker:text-slate-600">
                         {b.sure === "in" && <li className="text-emerald-300">In whatever else happens.</li>}
-                        {b.sure === "in" && b.tie && tieBlock(t, b.tie, false)}
+                        {b.sure === "in" && b.ties.map((tie, i) => tieBlock(t, tie, false, b.ties.length > 1, i))}
                         {b.sure === "out" && <li className="text-red-300">Out whatever else happens.</li>}
                         {b.sure == null && (
                           <>
@@ -177,8 +176,8 @@ export default function PlayoffScenarios({
                                 win{b.outIf.kind === "any" ? "s" : ""} (their other games).
                               </li>
                             )}
-                            {b.tie && tieBlock(t, b.tie, !!b.safeIf)}
-                            {!b.safeIf && !b.outIf && !b.tie && <li>Depends on a particular mix of other results.</li>}
+                            {b.ties.map((tie, i) => tieBlock(t, tie, !!b.safeIf, b.ties.length > 1, i))}
+                            {!b.safeIf && !b.outIf && b.ties.length === 0 && <li>Depends on a particular mix of other results.</li>}
                           </>
                         )}
                       </ul>
