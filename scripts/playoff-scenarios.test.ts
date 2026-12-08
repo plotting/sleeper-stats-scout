@@ -193,3 +193,24 @@ test('a tie that the weeks left cannot turn against a team is reported as safe, 
   assert.equal(winC.sure, null);
   assert.ok(winC.tie && !winC.tie.safe);
 });
+
+test('different teams in the tie (either of two, whichever loses) get their own table, since the combined record differs', () => {
+  // 6 teams, 2 spots. Teams 2 and 3 play each other; whichever loses joins team 1 and team 4 in a three-way tie for one spot.
+  const teams = [{ teamId: 1, wins: 5, pf: 500 }, { teamId: 2, wins: 6, pf: 600 }, { teamId: 3, wins: 6, pf: 600 }, { teamId: 4, wins: 5, pf: 500 }, { teamId: 5, wins: 3, pf: 300 }, { teamId: 6, wins: 3, pf: 300 }];
+  const games = [mkGame(4, 2, 3, 100, 100), mkGame(4, 1, 5, 100, 100), mkGame(4, 4, 6, 100, 100)];
+  // team 1 has beaten team 2 in all three weeks but lost to team 3 in all three
+  const pastScores = new Map<number, Map<number, number>>([
+    [1, new Map([[1, 120], [2, 120], [3, 120]])], [2, new Map([[1, 100], [2, 100], [3, 100]])], [3, new Map([[1, 140], [2, 140], [3, 140]])],
+    [4, new Map([[1, 90], [2, 90], [3, 90]])], [5, new Map([[1, 80], [2, 80], [3, 80]])], [6, new Map([[1, 70], [2, 70], [3, 70]])],
+  ]);
+  const empty = new Map<number, Map<number, number>>();
+  const res = playoffScenarios({ teams, games, pastScores, pastH2H: { wins: empty, games: empty }, bracketSize: 2, rng: mulberry32(9), samples: 100 });
+  const win = res.teams.get(1)!.buckets.find((b) => b.wins === 1)!;
+  assert.ok(win.ties.length >= 2, `expected a tie variant for each of teams 2 and 3, got ${win.ties.length}`);
+  const with2 = win.ties.find((t) => t.rivalIds.includes(2) && !t.rivalIds.includes(3))!;
+  const with3 = win.ties.find((t) => t.rivalIds.includes(3) && !t.rivalIds.includes(2))!;
+  assert.ok(with2 && with3);
+  // team 1's combined record in the tie is not the same in the two: it beat team 2 and lost to team 3
+  const me = (t: typeof with2) => t.table.find((r) => r.relation === 'self')!.everyWeek;
+  assert.notDeepEqual(me(with2), me(with3));
+});
