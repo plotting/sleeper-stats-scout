@@ -82,6 +82,8 @@ export interface TieScenario {
   wins: number;
   /** share of this team's missed chances (when it wins out) that come from this tie */
   share: number;
+  /** this tie can't cost the team a spot: it is ahead of enough rivals by more than the weeks still to play can change */
+  safe: boolean;
   /** how many of the rivals this team has to finish ahead of in the tiebreakers to get a spot */
   mustBeat: number;
   /** today's standing against each rival: every-week record so far, points-for gap (this team minus rival), actual head-to-head so far */
@@ -201,6 +203,8 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
   const sample = normal(rng);
   const probIn = new Float32Array(outcomes * n);
   const tieMask = new Uint32Array(outcomes); // who was in the tiebreak
+  const tieSureIn = new Uint32Array(outcomes); // tied teams whose spot can't be lost to the tiebreakers, whatever the unplayed weeks bring
+  const tieSureOut = new Uint32Array(outcomes);
   const tieSlots = new Uint8Array(outcomes);
   const tieWins = new Float32Array(outcomes);
   const weight = new Float64Array(outcomes);
@@ -241,6 +245,45 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
       hg[g.h * n + g.a]++; hg[g.a * n + g.h]++;
       if (hWon) hw[g.h * n + g.a]++; else hw[g.a * n + g.h]++;
     });
+
+    // Can the weeks still to play change who comes out ahead on tiebreaker 1? Bound each tied team's combined every-week
+    // wins: what it has now, plus between 0 and (tied teams playing that week - 1) per week still to play, and at least one
+    // for a game already decided in its favour against a tied team. A team that is ahead of enough rivals even in the worst
+    // case keeps its spot (or loses it) whatever the scores turn out to be.
+    {
+      const lower = new Map<number, number>(), upper = new Map<number, number>();
+      for (const a of group) {
+        let wv = 0;
+        for (const b of group) if (a !== b) for (const row of baseMat) { const sa = row[a], sb = row[b]; if (!Number.isNaN(sa) && !Number.isNaN(sb)) wv += sa > sb ? 1 : sa === sb ? 0.5 : 0; }
+        lower.set(a, wv); upper.set(a, wv);
+      }
+      for (const wk of new Set(all.map((g) => g.week))) {
+        const playing = new Set<number>();
+        all.forEach((g) => { if (g.week === wk) { playing.add(g.h); playing.add(g.a); } });
+        const P = group.filter((a) => playing.has(a)).length;
+        for (const a of group) {
+          if (!playing.has(a)) continue;
+          let minG = 0, maxG = P - 1;
+          all.forEach((g, gi) => {
+            if (g.week !== wk) return;
+            const win = winner[gi] === 0 ? g.h : g.a, lose = winner[gi] === 0 ? g.a : g.h;
+            if (win === a && group.includes(lose)) minG = 1;
+            if (lose === a && group.includes(win)) maxG -= 1;
+          });
+          lower.set(a, lower.get(a)! + minG); upper.set(a, upper.get(a)! + maxG);
+        }
+      }
+      for (const a of group) {
+        let couldBeAhead = 0, surelyAhead = 0;
+        for (const b of group) {
+          if (a === b) continue;
+          if (!(lower.get(a)! > upper.get(b)!)) couldBeAhead++;
+          if (lower.get(b)! > upper.get(a)!) surelyAhead++;
+        }
+        if (1 + couldBeAhead <= slots) tieSureIn[c] |= 1 << a;
+        if (surelyAhead >= slots) tieSureOut[c] |= 1 << a;
+      }
+    }
     const hits = new Float64Array(n);
     for (let k = 0; k < K; k++) {
       for (let r = 0; r < mat.length; r++) mat[r].set(baseMat[r]);
@@ -257,7 +300,7 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
       const ranked = tieBreakOrder(group, { scoreMat: mat, pf: pfS, h2hWins: hw, h2hGames: hg, n }, rng);
       for (let r = 0; r < slots; r++) hits[ranked[r]]++;
     }
-    for (const i of group) probIn[base + i] = hits[i] / K;
+    for (const i of group) probIn[base + i] = (tieSureIn[c] >> i) & 1 ? 1 : (tieSureOut[c] >> i) & 1 ? 0 : hits[i] / K;
   }
 
   // ----- summaries -----
@@ -286,8 +329,8 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
     const others = teams.map((_, oi) => oi).filter((oi) => oi !== ti);
 
     // settled by wins alone: in/out regardless of how the tiebreakers' scores fall
-    const detIn = (c: number) => probIn[c * n + ti] === 1 && !(tieMask[c] & (1 << ti));
-    const detOut = (c: number) => probIn[c * n + ti] === 0 && !(tieMask[c] & (1 << ti));
+    const detIn = (c: number) => probIn[c * n + ti] === 1 && (!(tieMask[c] & (1 << ti)) || !!(tieSureIn[c] & (1 << ti)));
+    const detOut = (c: number) => probIn[c * n + ti] === 0 && (!(tieMask[c] & (1 << ti)) || !!(tieSureOut[c] & (1 << ti)));
 
     const analyse = (k: number): Bucket | null => {
       const combos = combosByWins[k];
@@ -332,7 +375,7 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
 
       // the tie that costs the most when it isn't settled
       let tie: TieScenario | null = null;
-      if (!allIn && !allOut) {
+      if (!allOut) {
         // which tie matters most: by the chance it costs the team a spot, or, when the tiebreakers always go its way, by how likely it is
         const lost = new Map<number, number>(), seen = new Map<number, number>();
         let lostAll = 0, seenAll = 0;
@@ -346,7 +389,8 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
         let bestMask = 0, bestLost = 0;
         for (const [m, v] of (useMiss ? lost : seen)) if (v > bestLost) { bestLost = v; bestMask = m; }
         if (bestMask !== 0 && (useMiss ? lostAll : seenAll) > 0) {
-          const rep = combos.find((c) => tieMask[c] === bestMask && !detIn(c))!;
+          const withMask = combos.filter((c) => tieMask[c] === bestMask);
+          const rep = withMask.find((c) => !detIn(c)) ?? withMask[0];
           const rivals = teams.map((_, i) => i).filter((i) => i !== ti && (bestMask & (1 << i)) !== 0);
           const vs = rivals.map((ri) => {
             let wn = 0, ls = 0, tt = 0;
@@ -354,7 +398,7 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
             if (mine2 && theirs) for (const [wk, sc] of mine2) { const o = theirs.get(wk); if (o == null) continue; if (sc > o) wn++; else if (sc < o) ls++; else tt++; }
             return { teamId: teams[ri].teamId, everyWeek: { wins: wn, losses: ls, ties: tt }, pfGap: t.pf - teams[ri].pf, h2h: { wins: h2hW[ti * n + ri], games: h2hG[ti * n + ri] } };
           });
-          tie = { rivalIds: rivals.map((i) => teams[i].teamId), slots: tieSlots[rep], wins: tieWins[rep], share: bestLost / (useMiss ? lostAll : seenAll), mustBeat: Math.max(1, rivals.length + 1 - tieSlots[rep]), vs };
+          tie = { rivalIds: rivals.map((i) => teams[i].teamId), slots: tieSlots[rep], wins: tieWins[rep], share: bestLost / (useMiss ? lostAll : seenAll), safe: withMask.every(detIn), mustBeat: Math.max(1, rivals.length + 1 - tieSlots[rep]), vs };
         }
       }
       return { wins: k, pct: w > 0 ? pw / w : NaN, min: mn, max: mx, sure: allIn ? 'in' : allOut ? 'out' : null, safeIf, outIf, tie };

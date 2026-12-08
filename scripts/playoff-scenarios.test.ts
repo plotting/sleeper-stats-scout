@@ -170,3 +170,23 @@ test('exact scenarios agree with an independent brute-force simulation (ties, ti
     assert.ok(Math.abs(exact - brute) < 0.012, `team ${i + 1}: scenarios ${exact.toFixed(4)} vs brute force ${brute.toFixed(4)}`);
   }
 });
+
+test('a tie that the weeks left cannot turn against a team is reported as safe, and counts as certain', () => {
+  const teams = [1, 2, 3, 4].map((id) => ({ teamId: id, wins: 5, pf: 1000 }));
+  const games = [mkGame(4, 1, 2, 100, 100), mkGame(4, 3, 4, 100, 100)];
+  const empty = new Map<number, Map<number, number>>();
+  const run = (t1: number[], t3: number[]) => {
+    const past = new Map([[1, new Map(t1.map((s, i) => [i + 1, s] as [number, number]))], [2, new Map([[1, 50], [2, 50], [3, 50]])], [3, new Map(t3.map((s, i) => [i + 1, s] as [number, number]))], [4, new Map([[1, 50], [2, 50], [3, 50]])]]);
+    return playoffScenarios({ teams, games, pastScores: past, pastH2H: { wins: empty, games: empty }, bracketSize: 1, rng: mulberry32(3), samples: 100 });
+  };
+  // team 1 beat team 3 in all three weeks, so even a tie with team 3 for the one spot can't go against it
+  const dominant = run([200, 200, 200], [100, 100, 100]).teams.get(1)!;
+  const winB = dominant.buckets.find((b) => b.wins === 1)!;
+  assert.equal(winB.sure, 'in');
+  assert.ok(winB.tie && winB.tie.safe && winB.tie.rivalIds.includes(3));
+  // beat team 3 in only two of three weeks: one good week for team 3 could level it, so the tie is not safe
+  const close = run([200, 200, 100], [100, 100, 150]).teams.get(1)!;
+  const winC = close.buckets.find((b) => b.wins === 1)!;
+  assert.equal(winC.sure, null);
+  assert.ok(winC.tie && !winC.tie.safe);
+});

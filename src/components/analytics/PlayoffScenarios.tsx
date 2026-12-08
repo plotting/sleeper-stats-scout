@@ -79,7 +79,11 @@ export default function PlayoffScenarios({
       : tie.mustBeat === 1 ? `outscore ${list(rivals, "or")}` : `finish ahead of at least ${tie.mustBeat} of ${list(rivals, "and")}`;
     return (
       <li>
-        {hasSafe ? "Otherwise" : "Comes down to"} {where} on {tie.wins} wins: has to <span className="font-medium text-slate-100">{need}</span>
+        {tie.safe ? (
+          <>{where.charAt(0).toUpperCase() + where.slice(1)} on {tie.wins} wins is possible, but it can't cost {nameOf(t.teamId)} a spot: already ahead of <span className="font-medium text-slate-100">{list(rivals, "and")}</span> on the every-week record by more than the games left can change.</>
+        ) : (
+          <>{hasSafe ? "Otherwise" : "Comes down to"} {where} on {tie.wins} wins: has to <span className="font-medium text-slate-100">{need}</span></>
+        )}
         <table className="mt-1 text-[11px] text-slate-400">
           <thead>
             <tr className="text-slate-500">
@@ -100,7 +104,7 @@ export default function PlayoffScenarios({
             ))}
           </tbody>
         </table>
-        <span className="block mt-1 text-[10px] text-slate-500">Order: every-week record among the tied teams, then total points, then head-to-head, then a coin flip. {nameOf(t.teamId)} gets in by finishing {tie.slots === 1 ? "first" : `in the top ${tie.slots}`} of the tied teams.</span>
+        <span className="block mt-1 text-[10px] text-slate-500">Order: every-week record among the tied teams, then total points, then head-to-head, then a coin flip.{tie.safe ? "" : ` ${nameOf(t.teamId)} gets in by finishing ${tie.slots === 1 ? "first" : `in the top ${tie.slots}`} of the tied teams.`}</span>
       </li>
     );
   };
@@ -134,9 +138,9 @@ export default function PlayoffScenarios({
                 <span className={cn("text-[11px] px-2 py-0.5 rounded-full border", st.className)}>{st.label}</span>
                 <span className="ml-auto font-mono text-sm">{fmtOdds(t.odds)}</span>
               </div>
-              {t.status === "clinched" && <p className="mt-2 text-sm text-slate-400">In whatever else happens.</p>}
+              {t.status === "clinched" && !t.buckets.some((b) => b.tie) && <p className="mt-2 text-sm text-slate-400">In whatever else happens.</p>}
               {t.status === "eliminated" && <p className="mt-2 text-sm text-slate-400">Out whatever else happens.</p>}
-              {t.status !== "clinched" && t.status !== "eliminated" && (
+              {t.status !== "eliminated" && (t.status !== "clinched" || t.buckets.some((b) => b.tie)) && (
                 <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, t.buckets.length)}, minmax(0, 1fr))` }}>
                   {t.buckets.map((b) => (
                     <div key={b.wins} className="rounded-md border border-white/5 bg-black/20 p-2 min-w-[210px]">
@@ -146,6 +150,7 @@ export default function PlayoffScenarios({
                       </div>
                       <ul className="mt-1.5 space-y-1.5 list-disc pl-4 text-xs text-slate-300 marker:text-slate-600">
                         {b.sure === "in" && <li className="text-emerald-300">In whatever else happens.</li>}
+                        {b.sure === "in" && b.tie && tieBlock(t, b.tie, false)}
                         {b.sure === "out" && <li className="text-red-300">Out whatever else happens.</li>}
                         {b.sure == null && (
                           <>
