@@ -63,6 +63,7 @@ test('exact scenarios: one week left, four teams, top two make it', () => {
   let sum = 0; for (const t of res.teams.values()) sum += t.odds;
   assert.ok(Math.abs(sum - 2) < 1e-6, String(sum));
   assert.equal(res.teams.get(4)!.status, 'eliminated');
+  assert.ok(res.teams.get(4)!.buckets.every((b) => b.sure === 'out')); // out whatever else happens, and that is exact
   // team 3 wins out -> 8 wins; team 1 wins -> 9, so 3 is in either way when it wins and 2 loses... check team 1 wins out
   const t1 = res.teams.get(1)!;
   assert.ok(t1.winOut!.min >= 0.99, 'team 1 wins out and is in whatever else happens');
@@ -70,7 +71,7 @@ test('exact scenarios: one week left, four teams, top two make it', () => {
   // team 2: 7 wins, needs to beat team 1 AND have team 3 lose (or win the tiebreak)
   const t2 = res.teams.get(2)!;
   assert.ok(t2.winOut!.max >= 0.99 && t2.winOut!.min < 0.99, JSON.stringify(t2.winOut));
-  assert.equal(t2.status, 'help');
+  assert.equal(t2.status, 'hunt');
   // when team 2 wins out and team 3 wins too, it is a three-way tie at 8 wins for two spots: it has to beat at least one of 1 and 3
   assert.ok(t2.tie, 'a tie is reported');
   assert.deepEqual([...t2.tie!.rivalIds].sort(), [1, 3]);
@@ -83,6 +84,13 @@ test('exact scenarios: one week left, four teams, top two make it', () => {
   assert.deepEqual(t2.help, { kind: 'any', teamIds: [3] });
   // losing leaves it needing team 3 to lose too and then winning the tiebreak: far from certain
   assert.ok(t2.byWins.find((b) => b.wins === 0)!.pct < 0.5);
+  // ...but it is not zero: a team that loses can still get in on a tiebreaker, and that bucket says so rather than "out"
+  const lose = t2.buckets.find((b) => b.wins === 0)!;
+  assert.ok(lose.pct > 0.01 && lose.sure === null);
+  assert.ok(lose.tie, 'the tie that could still save it is described');
+  // winning out and team 3 losing is in for certain; the bucket says which teams' results settle it
+  const win = t2.buckets.find((b) => b.wins === 1)!;
+  assert.deepEqual(win.safeIf, { kind: 'any', teamIds: [3] });
 });
 
 test('picked results are fixed and shrink the enumeration', () => {
@@ -104,4 +112,61 @@ test('too many open games is refused with a reason', () => {
   const res = playoffScenarios({ teams, games, pastScores: new Map(), pastH2H: { wins: empty, games: empty }, bracketSize: 1, maxOpenGames: 3 });
   assert.equal(res.feasible, false);
   assert.match(res.reason!, /open/);
+});
+
+test('exact scenarios agree with an independent brute-force simulation (ties, tiebreakers and all)', () => {
+  const N = 6, SPOTS = 3, STD = 20;
+  const past: number[][] = [ // scores in weeks 1-3
+    [110, 95, 120], [100, 105, 90], [98, 102, 99], [92, 100, 97], [105, 90, 100], [85, 99, 94],
+  ];
+  const wins = [2, 1, 2, 1, 2, 1]; // after three weeks (arbitrary but consistent enough: ties are likely)
+  const pf = past.map((r) => r.reduce((a, b) => a + b, 0));
+  const means = pf.map((x) => x / 3);
+  const matches: Array<[number, number]> = [[0, 1], [2, 3], [4, 5]]; // week 4
+  const h2hW = Array.from({ length: N }, () => new Array(N).fill(0)), h2hG = Array.from({ length: N }, () => new Array(N).fill(0));
+  h2hG[0][2] = h2hG[2][0] = 1; h2hW[0][2] = 1; // 0 beat 2 earlier
+  h2hG[1][3] = h2hG[3][1] = 1; h2hW[3][1] = 1;
+
+  const teams = past.map((_, i) => ({ teamId: i + 1, wins: wins[i], pf: pf[i] }));
+  const games = matches.map(([h, a]) => mkGame(4, h + 1, a + 1, means[h], means[a], STD));
+  const pastScores = new Map(past.map((r, i) => [i + 1, new Map(r.map((s, w) => [w + 1, s] as [number, number]))]));
+  const mapOf = (m: number[][]) => new Map(m.map((row, i) => [i + 1, new Map(row.map((v, j) => [j + 1, v] as [number, number]).filter(([j]) => j !== i + 1))]));
+  const res = playoffScenarios({ teams, games, pastScores, pastH2H: { wins: mapOf(h2hW), games: mapOf(h2hG) }, bracketSize: SPOTS, rng: mulberry32(11), samples: 600 });
+
+  // brute force: sample every score, decide winners from the scores, rank by wins then the league's tiebreakers
+  const rng = mulberry32(5);
+  const gauss = () => { let u = 0; while (u === 0) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); };
+  const SIMS = 120000, hits = new Array(N).fill(0);
+  for (let s = 0; s < SIMS; s++) {
+    const w = wins.slice(), pfS = pf.slice(), w4 = new Array(N).fill(0);
+    const hw = h2hW.map((r) => r.slice()), hg = h2hG.map((r) => r.slice());
+    for (const [h, a] of matches) {
+      const hs = means[h] + STD * gauss(), as = means[a] + STD * gauss();
+      w4[h] = hs; w4[a] = as; pfS[h] += hs; pfS[a] += as; hg[h][a]++; hg[a][h]++;
+      if (hs > as) { w[h]++; hw[h][a]++; } else { w[a]++; hw[a][h]++; }
+    }
+    const order = [...Array(N).keys()].sort((x, y) => w[y] - w[x]);
+    const cut = w[order[SPOTS - 1]];
+    const above = order.filter((i) => w[i] > cut), group = order.filter((i) => w[i] === cut);
+    const slots = SPOTS - above.length;
+    const chosen = new Set(above);
+    if (group.length <= slots) group.forEach((i) => chosen.add(i));
+    else {
+      const key = (a: number) => {
+        let ap = 0, hwn = 0, hgn = 0;
+        for (const b of group) if (b !== a) {
+          for (let wk = 0; wk < 4; wk++) { const sa = wk < 3 ? past[a][wk] : w4[a], sb = wk < 3 ? past[b][wk] : w4[b]; ap += sa > sb ? 1 : 0; }
+          hwn += hw[a][b]; hgn += hg[a][b];
+        }
+        return [ap, pfS[a], hgn ? hwn / hgn : 0.5, rng()];
+      };
+      const keys = new Map(group.map((a) => [a, key(a)]));
+      [...group].sort((x, y) => { const kx = keys.get(x)!, ky = keys.get(y)!; for (let k = 0; k < 4; k++) if (Math.abs(kx[k] - ky[k]) > 1e-9) return ky[k] - kx[k]; return 0; }).slice(0, slots).forEach((i) => chosen.add(i));
+    }
+    for (const i of chosen) hits[i]++;
+  }
+  for (let i = 0; i < N; i++) {
+    const exact = res.teams.get(i + 1)!.odds, brute = hits[i] / SIMS;
+    assert.ok(Math.abs(exact - brute) < 0.012, `team ${i + 1}: scenarios ${exact.toFixed(4)} vs brute force ${brute.toFixed(4)}`);
+  }
 });

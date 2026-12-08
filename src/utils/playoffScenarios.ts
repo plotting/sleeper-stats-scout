@@ -44,13 +44,33 @@ export interface TeamScenario {
   openGames: number;
   /** if the team wins every game it has left (others playing out normally) */
   winOut: { pct: number; min: number; max: number } | null;
-  /** chance in, given the team ends with exactly k of its open games won */
+  /** chance in, given the team ends with exactly k of its open games won, best result first, with what settles it */
+  buckets: Bucket[];
+  /** same numbers, kept short */
   byWins: Array<{ wins: number; pct: number }>;
   /** other teams whose loss (in a game not against this team) settles it when this team wins out */
   help: { kind: 'any' | 'both'; teamIds: number[] } | null;
   /** when winning out still leaves a tie to be broken: the tie that costs this team the most, and where it stands in it today */
   tie: TieScenario | null;
-  status: 'clinched' | 'own' | 'own-tiebreak' | 'help' | 'long-shot' | 'eliminated';
+  status: 'clinched' | 'own' | 'hunt' | 'long-shot' | 'eliminated';
+}
+
+export interface Bucket {
+  /** the team wins this many of its open games */
+  wins: number;
+  /** chance of a spot (outcomes weighted by how likely their games are) */
+  pct: number;
+  /** worst and best case over the other results */
+  min: number;
+  max: number;
+  /** settled whatever else happens, with no tiebreaker involved (a chance found only by sampling scores is not counted) */
+  sure: 'in' | 'out' | null;
+  /** in for certain (no tiebreaker involved) if ... */
+  safeIf: { kind: 'any' | 'both'; teamIds: number[] } | null;
+  /** out for certain if these teams win (all their other games) */
+  outIf: { kind: 'any' | 'both'; teamIds: number[] } | null;
+  /** otherwise a tie decides it: the one that costs this team the most */
+  tie: TieScenario | null;
 }
 
 export interface TieScenario {
@@ -246,87 +266,116 @@ export function playoffScenarios(req: ScenarioRequest): ScenarioResult {
   const out = new Map<number, TeamScenario>();
   const myOpen = (ti: number) => open.map((g, i) => (g.h === ti || g.a === ti ? i : -1)).filter((i) => i >= 0);
   const wonBy = (c: number, i: number, ti: number) => (((c >> i) & 1) === 0 ? open[i].h : open[i].a) === ti;
+  const SURE = 0.9999;
 
   teams.forEach((t, ti) => {
-    let odds = 0, lo = 1, hi = 0;
-    for (let c = 0; c < outcomes; c++) { const p = probIn[c * n + ti]; odds += weight[c] * p; lo = Math.min(lo, p); hi = Math.max(hi, p); }
+    let odds = 0;
+    for (let c = 0; c < outcomes; c++) odds += weight[c] * probIn[c * n + ti];
     odds /= totalW;
     const mine = myOpen(ti);
-    const byWinsAcc = Array.from({ length: mine.length + 1 }, () => ({ w: 0, pw: 0 }));
-    let woW = 0, woPw = 0, woMin = 1, woMax = 0, woAny = false;
-    const woCombos: number[] = [];
-    for (let c = 0; c < outcomes; c++) {
-      const k = mine.filter((i) => wonBy(c, i, ti)).length;
-      byWinsAcc[k].w += weight[c]; byWinsAcc[k].pw += weight[c] * probIn[c * n + ti];
-      if (k === mine.length) {
-        woAny = true; woW += weight[c]; woPw += weight[c] * probIn[c * n + ti];
-        woMin = Math.min(woMin, probIn[c * n + ti]); woMax = Math.max(woMax, probIn[c * n + ti]);
-        woCombos.push(c);
-      }
-    }
-    const winOut = woAny ? { pct: woW > 0 ? woPw / woW : 0, min: woMin, max: woMax } : null;
 
-    // who has to lose (in a game not against this team) for winning out to be enough
-    let help: TeamScenario['help'] = null;
-    if (winOut && winOut.min < OWN && winOut.max >= OWN) {
-      const others = teams.map((_, oi) => oi).filter((oi) => oi !== ti);
-      const loses = (c: number, oi: number) => open.some((g, i) => (g.h === oi || g.a === oi) && g.h !== ti && g.a !== ti && !wonBy(c, i, oi));
-      const sufficient = (cond: (c: number) => boolean) => {
-        let any = false;
-        for (const c of woCombos) { if (!cond(c)) continue; any = true; if (probIn[c * n + ti] < OWN) return false; }
-        return any;
-      };
-      const singles = others.filter((oi) => sufficient((c) => loses(c, oi)));
-      if (singles.length > 0) help = { kind: 'any', teamIds: singles.map((oi) => teams[oi].teamId) };
-      else {
-        outer: for (let x = 0; x < others.length; x++) for (let y = x + 1; y < others.length; y++) {
-          if (sufficient((c) => loses(c, others[x]) && loses(c, others[y]))) { help = { kind: 'both', teamIds: [teams[others[x]].teamId, teams[others[y]].teamId] }; break outer; }
+    // group the outcomes by how many of its own games the team wins
+    const combosByWins: number[][] = Array.from({ length: mine.length + 1 }, () => []);
+    for (let c = 0; c < outcomes; c++) combosByWins[mine.filter((i) => wonBy(c, i, ti)).length].push(c);
+
+    const wins_ = (c: number, oi: number) => {
+      const theirs = open.map((g, i) => (g.h === oi || g.a === oi) && g.h !== ti && g.a !== ti ? i : -1).filter((i) => i >= 0);
+      return theirs.length > 0 && theirs.every((i) => wonBy(c, i, oi));
+    };
+    const loses = (c: number, oi: number) => open.some((g, i) => (g.h === oi || g.a === oi) && g.h !== ti && g.a !== ti && !wonBy(c, i, oi));
+    const others = teams.map((_, oi) => oi).filter((oi) => oi !== ti);
+
+    // settled by wins alone: in/out regardless of how the tiebreakers' scores fall
+    const detIn = (c: number) => probIn[c * n + ti] === 1 && !(tieMask[c] & (1 << ti));
+    const detOut = (c: number) => probIn[c * n + ti] === 0 && !(tieMask[c] & (1 << ti));
+
+    const analyse = (k: number): Bucket | null => {
+      const combos = combosByWins[k];
+      let w = 0, pw = 0, mn = 1, mx = 0;
+      for (const c of combos) { w += weight[c]; pw += weight[c] * probIn[c * n + ti]; mn = Math.min(mn, probIn[c * n + ti]); mx = Math.max(mx, probIn[c * n + ti]); }
+      if (combos.length === 0) return null;
+
+      const allIn = combos.every(detIn), allOut = combos.every(detOut);
+      // what makes it certain: which other teams have to lose (in games not against this team)
+      let safeIf: Bucket['safeIf'] = null;
+      if (!allIn && combos.some(detIn)) {
+        const sufficient = (cond: (c: number) => boolean) => {
+          let any = false;
+          for (const c of combos) { if (!cond(c)) continue; any = true; if (!detIn(c)) return false; }
+          return any;
+        };
+        const singles = others.filter((oi) => sufficient((c) => loses(c, oi)));
+        if (singles.length > 0) safeIf = { kind: 'any', teamIds: singles.map((oi) => teams[oi].teamId) };
+        else {
+          outer: for (let x = 0; x < others.length; x++) for (let y = x + 1; y < others.length; y++) {
+            if (sufficient((c) => loses(c, others[x]) && loses(c, others[y]))) { safeIf = { kind: 'both', teamIds: [teams[others[x]].teamId, teams[others[y]].teamId] }; break outer; }
+          }
         }
       }
-    }
 
-    // the tie that costs this team the most when it wins out
-    let tie: TeamScenario['tie'] = null;
-    if (winOut && winOut.min < 0.9999) {
-      const lost = new Map<number, number>(); // tie mask -> weighted missed chance
-      let lostAll = 0;
-      for (const c of woCombos) {
-        if (!(tieMask[c] & (1 << ti))) continue;
-        const miss = weight[c] * (1 - probIn[c * n + ti]);
-        lost.set(tieMask[c], (lost.get(tieMask[c]) ?? 0) + miss); lostAll += miss;
+      // what puts it out for certain: which other teams winning (all their other games) ends it
+      let outIf: Bucket['outIf'] = null;
+      if (!allOut && combos.some(detOut)) {
+        const sufficientOut = (cond: (c: number) => boolean) => {
+          let any = false;
+          for (const c of combos) { if (!cond(c)) continue; any = true; if (!detOut(c)) return false; }
+          return any;
+        };
+        const singles = others.filter((oi) => sufficientOut((c) => wins_(c, oi)));
+        if (singles.length > 0) outIf = { kind: 'any', teamIds: singles.map((oi) => teams[oi].teamId) };
+        else {
+          outer2: for (let x = 0; x < others.length; x++) for (let y = x + 1; y < others.length; y++) {
+            if (sufficientOut((c) => wins_(c, others[x]) && wins_(c, others[y]))) { outIf = { kind: 'both', teamIds: [teams[others[x]].teamId, teams[others[y]].teamId] }; break outer2; }
+          }
+        }
       }
-      let bestMask = 0, bestLost = 0;
-      for (const [m, v] of lost) if (v > bestLost) { bestLost = v; bestMask = m; }
-      if (bestMask !== 0 && lostAll > 0) {
-        const rep = woCombos.find((c) => tieMask[c] === bestMask && probIn[c * n + ti] < 0.9999)!;
-        const rivals = teams.map((_, i) => i).filter((i) => i !== ti && (bestMask & (1 << i)) !== 0);
-        const groupSize = rivals.length + 1;
-        const vs = rivals.map((ri) => {
-          let w = 0, l = 0, tt = 0;
-          const mine = req.pastScores.get(t.teamId), theirs = req.pastScores.get(teams[ri].teamId);
-          if (mine && theirs) for (const [wk, sc] of mine) { const o = theirs.get(wk); if (o == null) continue; if (sc > o) w++; else if (sc < o) l++; else tt++; }
-          return {
-            teamId: teams[ri].teamId, everyWeek: { wins: w, losses: l, ties: tt }, pfGap: t.pf - teams[ri].pf,
-            h2h: { wins: h2hW[ti * n + ri], games: h2hG[ti * n + ri] },
-          };
-        });
-        tie = { rivalIds: rivals.map((i) => teams[i].teamId), slots: tieSlots[rep], wins: tieWins[rep], share: bestLost / lostAll, mustBeat: Math.max(1, groupSize - tieSlots[rep]), vs };
-      }
-    }
 
-    const clinched = lo >= 0.9999, eliminated = hi <= 0.0001;
+      // the tie that costs the most when it isn't settled
+      let tie: TieScenario | null = null;
+      if (!allIn && !allOut) {
+        // which tie matters most: by the chance it costs the team a spot, or, when the tiebreakers always go its way, by how likely it is
+        const lost = new Map<number, number>(), seen = new Map<number, number>();
+        let lostAll = 0, seenAll = 0;
+        for (const c of combos) {
+          if (!(tieMask[c] & (1 << ti))) continue;
+          const miss = weight[c] * (1 - probIn[c * n + ti]);
+          lost.set(tieMask[c], (lost.get(tieMask[c]) ?? 0) + miss); lostAll += miss;
+          seen.set(tieMask[c], (seen.get(tieMask[c]) ?? 0) + weight[c]); seenAll += weight[c];
+        }
+        const useMiss = lostAll > 0;
+        let bestMask = 0, bestLost = 0;
+        for (const [m, v] of (useMiss ? lost : seen)) if (v > bestLost) { bestLost = v; bestMask = m; }
+        if (bestMask !== 0 && (useMiss ? lostAll : seenAll) > 0) {
+          const rep = combos.find((c) => tieMask[c] === bestMask && !detIn(c))!;
+          const rivals = teams.map((_, i) => i).filter((i) => i !== ti && (bestMask & (1 << i)) !== 0);
+          const vs = rivals.map((ri) => {
+            let wn = 0, ls = 0, tt = 0;
+            const mine2 = req.pastScores.get(t.teamId), theirs = req.pastScores.get(teams[ri].teamId);
+            if (mine2 && theirs) for (const [wk, sc] of mine2) { const o = theirs.get(wk); if (o == null) continue; if (sc > o) wn++; else if (sc < o) ls++; else tt++; }
+            return { teamId: teams[ri].teamId, everyWeek: { wins: wn, losses: ls, ties: tt }, pfGap: t.pf - teams[ri].pf, h2h: { wins: h2hW[ti * n + ri], games: h2hG[ti * n + ri] } };
+          });
+          tie = { rivalIds: rivals.map((i) => teams[i].teamId), slots: tieSlots[rep], wins: tieWins[rep], share: bestLost / (useMiss ? lostAll : seenAll), mustBeat: Math.max(1, rivals.length + 1 - tieSlots[rep]), vs };
+        }
+      }
+      return { wins: k, pct: w > 0 ? pw / w : NaN, min: mn, max: mx, sure: allIn ? 'in' : allOut ? 'out' : null, safeIf, outIf, tie };
+    };
+
+    const buckets = combosByWins.map((_, k) => analyse(k)).filter((b): b is Bucket => b != null && Number.isFinite(b.pct)).sort((a, b) => b.wins - a.wins);
+    const best = buckets.find((b) => b.wins === mine.length) ?? null;
+    const winOut = best ? { pct: best.pct, min: best.min, max: best.max } : null;
+
+    const clinched = Array.from({ length: outcomes }, (_, c) => c).every(detIn), eliminated = Array.from({ length: outcomes }, (_, c) => c).every(detOut);
     let status: TeamScenario['status'];
     if (clinched) status = 'clinched';
     else if (eliminated) status = 'eliminated';
     else if (winOut && winOut.min >= OWN) status = 'own';
-    else if (winOut && winOut.max >= OWN) status = 'help';
-    else if (winOut && winOut.pct >= 0.5) status = 'own-tiebreak';
-    else status = 'long-shot';
+    else if (odds < 0.05) status = 'long-shot';
+    else status = 'hunt';
 
     out.set(t.teamId, {
-      teamId: t.teamId, odds, clinched, eliminated, openGames: mine.length, winOut,
-      byWins: byWinsAcc.map((a, k) => ({ wins: k, pct: a.w > 0 ? a.pw / a.w : NaN })).filter((b) => Number.isFinite(b.pct)),
-      help, tie, status,
+      teamId: t.teamId, odds, clinched, eliminated, openGames: mine.length, winOut, buckets,
+      byWins: [...buckets].reverse().map((b) => ({ wins: b.wins, pct: b.pct })),
+      help: best?.safeIf ?? null, tie: best?.tie ?? null, status,
     });
   });
 
