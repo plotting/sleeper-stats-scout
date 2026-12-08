@@ -71,40 +71,51 @@ export default function PlayoffScenarios({
   };
 
   const tieBlock = (t: TeamScenario, tie: TieScenario, hasSafe: boolean) => {
-    const rivals = tie.rivalIds;
-    const size = rivals.length + 1;
+    const me = nameOf(t.teamId);
+    const size = tie.rivalIds.length + 1;
     const where = size === 2 ? "a two-way tie" : `a ${size}-way tie for ${tie.slots} spot${tie.slots > 1 ? "s" : ""}`;
-    const need = tie.mustBeat >= rivals.length
-      ? `outscore ${list(rivals, "and")}`
-      : tie.mustBeat === 1 ? `outscore ${list(rivals, "or")}` : `finish ahead of at least ${tie.mustBeat} of ${list(rivals, "and")}`;
+    const behind = tie.table.filter((r) => r.relation === "behind").map((r) => r.teamId);
+    const spotsLeft = tie.slots - tie.sureAhead.length;
+    const need = tie.mustBeat >= tie.contested.length
+      ? `outscore ${list(tie.contested, "and")}`
+      : tie.mustBeat === 1 ? `outscore ${list(tie.contested, "or")}` : `finish ahead of at least ${tie.mustBeat} of ${list(tie.contested, "and")}`;
+    const relationLabel: Record<string, string> = { self: "this team", ahead: "ahead for good", behind: "behind for good", contested: "still in play" };
     return (
       <li>
         {tie.safe ? (
-          <>{where.charAt(0).toUpperCase() + where.slice(1)} on {tie.wins} wins is possible, but it can't cost {nameOf(t.teamId)} a spot: already ahead of <span className="font-medium text-slate-100">{list(rivals, "and")}</span> on the every-week record by more than the games left can change.</>
+          <>{where.charAt(0).toUpperCase() + where.slice(1)} on {tie.wins} wins is possible, but it can't cost {me} a spot: already ahead of <span className="font-medium text-slate-100">{behind.length > 0 ? list(behind, "and") : "enough of them"}</span> on the every-week record by more than the games left can change.</>
         ) : (
-          <>{hasSafe ? "Otherwise" : "Comes down to"} {where} on {tie.wins} wins: has to <span className="font-medium text-slate-100">{need}</span></>
+          <>
+            {hasSafe ? "Otherwise" : "Comes down to"} {where} on {tie.wins} wins.
+            {tie.sureAhead.length > 0 && <> {list(tie.sureAhead, "and")} {tie.sureAhead.length > 1 ? "are" : "is"} already ahead of {me} for good on the every-week record, so {tie.sureAhead.length > 1 ? "they take" : `${nameOf(tie.sureAhead[0])} takes`} {tie.sureAhead.length} of the {tie.slots} spots and beating {tie.sureAhead.length > 1 ? "them" : nameOf(tie.sureAhead[0])} doesn't help.</>}
+            {" "}{tie.sureAhead.length > 0 ? `For the last ${spotsLeft === 1 ? "spot" : `${spotsLeft} spots`}` : `For ${spotsLeft === 1 ? "the spot" : `one of the ${spotsLeft} spots`}`}, {me} has to <span className="font-medium text-slate-100">{need}</span>.
+          </>
         )}
         <table className="mt-1 text-[11px] text-slate-400">
           <thead>
             <tr className="text-slate-500">
               <th className="pr-3 text-left font-normal"></th>
-              <th className="pr-3 text-left font-normal" title="Record if both played every week so far">Every week</th>
-              <th className="pr-3 text-left font-normal" title="Total points scored so far, this team minus the rival">Points</th>
-              <th className="text-left font-normal" title="Games they actually played each other so far">Head-to-head</th>
+              <th className="pr-3 text-left font-normal" title="Record if every tied team played every other tied team every week so far">Every week, tied teams</th>
+              <th className="pr-3 text-left font-normal" title="Total points scored so far">Points</th>
+              <th className="pr-3 text-left font-normal" title="Games actually played between the tied teams">Head-to-head</th>
+              <th className="text-left font-normal"></th>
             </tr>
           </thead>
           <tbody>
-            {tie.vs.map((v) => (
-              <tr key={v.teamId}>
-                <td className="pr-3 text-slate-300">{nameOf(v.teamId)}</td>
-                <td className="pr-3 font-mono">{v.everyWeek.wins}-{v.everyWeek.losses}{v.everyWeek.ties > 0 ? `-${v.everyWeek.ties}` : ""}</td>
-                <td className={cn("pr-3 font-mono", v.pfGap >= 0 ? "text-emerald-300/80" : "text-red-300/80")}>{v.pfGap >= 0 ? "+" : "−"}{Math.abs(v.pfGap).toFixed(0)}</td>
-                <td className="font-mono">{v.h2h.games > 0 ? `${v.h2h.wins}-${v.h2h.games - v.h2h.wins}` : "—"}</td>
+            {tie.table.map((r) => (
+              <tr key={r.teamId} className={r.relation === "self" ? "text-slate-100" : undefined}>
+                <td className={cn("pr-3", r.relation === "self" ? "font-medium" : "text-slate-300")}>{nameOf(r.teamId)}</td>
+                <td className="pr-3 font-mono">{r.everyWeek.wins}-{r.everyWeek.losses}{r.everyWeek.ties > 0 ? `-${r.everyWeek.ties}` : ""}</td>
+                <td className="pr-3 font-mono">{r.pf.toFixed(0)}</td>
+                <td className="pr-3 font-mono">{r.h2h.games > 0 ? `${r.h2h.wins}-${r.h2h.games - r.h2h.wins}` : "—"}</td>
+                <td className="text-[10px] text-slate-500">{relationLabel[r.relation]}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <span className="block mt-1 text-[10px] text-slate-500">Order: every-week record among the tied teams, then total points, then head-to-head, then a coin flip.{tie.safe ? "" : ` ${nameOf(t.teamId)} gets in by finishing ${tie.slots === 1 ? "first" : `in the top ${tie.slots}`} of the tied teams.`}</span>
+        <span className="block mt-1 text-[10px] text-slate-500">
+          Tied teams are ranked on the combined every-week record against all the other tied teams (the games left add to it: each team scores a win for every tied team it outscores that week), then total points, then head-to-head, then a coin flip.
+        </span>
       </li>
     );
   };
