@@ -78,9 +78,12 @@ test('exact scenarios: one week left, four teams, top two make it', () => {
   assert.equal(t2.tie!.slots, 2);
   assert.equal(t2.tie!.mustBeat, 1);
   assert.equal(t2.tie!.wins, 8);
-  const vs1 = t2.tie!.vs.find((v) => v.teamId === 1)!;
-  assert.equal(vs1.pfGap, 990 - 1000); // points so far, this team minus the rival
-  assert.deepEqual(vs1.everyWeek, { wins: 0, losses: 1, ties: 0 }); // week 13: 70 vs 120
+  const row1 = t2.tie!.table.find((r) => r.teamId === 1)!;
+  assert.equal(row1.pf, 1000);
+  assert.equal(t2.tie!.table.length, 3); // every tied team is in the table
+  assert.equal(t2.tie!.table.find((r) => r.teamId === 2)!.relation, 'self');
+  // combined every-week record against the other two tied teams, last week (team 2 scored 70; teams 1 and 3 scored 120 and 110): 0-2
+  assert.deepEqual(t2.tie!.table.find((r) => r.teamId === 2)!.everyWeek, { wins: 0, losses: 2, ties: 0 });
   assert.deepEqual(t2.help, { kind: 'any', teamIds: [3] });
   // losing leaves it needing team 3 to lose too and then winning the tiebreak: far from certain
   assert.ok(t2.byWins.find((b) => b.wins === 0)!.pct < 0.5);
