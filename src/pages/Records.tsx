@@ -12,6 +12,10 @@ import { AllTimeScheduleRecords } from "@/components/records/AllTimeScheduleReco
 import { TopPerformancesSection } from "@/components/records/TopPerformancesSection";
 import { TradeRecordsSection } from "@/components/records/TradeRecordsSection";
 import ScoreStreaks from "@/components/records/ScoreStreaks";
+import { PlayoffPointsSection } from "@/components/records/PlayoffPointsSection";
+import { playoffPointExtremes, seasonTeamPoints } from "@/utils/playoffPoints";
+import { getPlayoffConfig, getPlayoffStartWeek } from "@/utils/playoffRegistry";
+import { bracketTeams } from "@/utils/playoffBracket";
 import { LuckRecordsSection } from "@/components/records/LuckRecordsSection";
 
 const Records = () => {
@@ -86,6 +90,15 @@ const Records = () => {
     for (const s of seasons) m.set(s.id, s.year ?? s.season_number);
     return m;
   }, [seasons]);
+
+  // regular-season points vs making the playoffs (bracket from the synced/entered playoff structure)
+  const playoffPoints = useMemo(() => {
+    if (!matchups) return { missedMost: [], madeLeast: [] };
+    return playoffPointExtremes(seasonTeamPoints(matchups, (seasonId) => {
+      const winners = getPlayoffConfig(seasonId)?.winners;
+      return winners && winners.length > 0 ? bracketTeams(winners) : null;
+    }, (seasonId) => getPlayoffStartWeek(seasonId) - 1));
+  }, [matchups]);
 
   const calculateCareerStats = () => {
     if (!matchups) return [];
@@ -485,6 +498,10 @@ const Records = () => {
             {matchups && (
               <TopPerformancesSection allMatchups={matchups} yearMap={yearMap} />
             )}
+          </section>
+          <section>
+            <h2 className="text-lg font-semibold mb-4">Points vs. the Playoffs</h2>
+            <PlayoffPointsSection {...playoffPoints} yearMap={yearMap} />
           </section>
           <section>
             <h2 className="text-lg font-semibold mb-4">Hot &amp; Cold Runs</h2>
