@@ -13,6 +13,8 @@ import { TopPerformancesSection } from "@/components/records/TopPerformancesSect
 import { TradeRecordsSection } from "@/components/records/TradeRecordsSection";
 import ScoreStreaks from "@/components/records/ScoreStreaks";
 import { PlayoffPointsSection } from "@/components/records/PlayoffPointsSection";
+import { PointsAgainstSection } from "@/components/records/PointsAgainstSection";
+import { careerPointsAgainst, seasonPointsAgainst } from "@/utils/pointsAgainst";
 import { playoffPointExtremes, seasonTeamPoints } from "@/utils/playoffPoints";
 import { getPlayoffConfig, getPlayoffStartWeek } from "@/utils/playoffRegistry";
 import { bracketTeams } from "@/utils/playoffBracket";
@@ -98,6 +100,17 @@ const Records = () => {
       const winners = getPlayoffConfig(seasonId)?.winners;
       return winners && winners.length > 0 ? bracketTeams(winners) : null;
     }, (seasonId) => getPlayoffStartWeek(seasonId) - 1));
+  }, [matchups]);
+
+  // points against: single seasons (finished ones) and career totals
+  const pointsAgainst = useMemo(() => {
+    if (!matchups) return { most: [], fewest: [], career: [] };
+    const seasons = seasonPointsAgainst(matchups, (seasonId) => getPlayoffStartWeek(seasonId) - 1);
+    return {
+      most: [...seasons].sort((a, b) => b.pa - a.pa).slice(0, 10),
+      fewest: [...seasons].sort((a, b) => a.pa - b.pa).slice(0, 10),
+      career: careerPointsAgainst(matchups),
+    };
   }, [matchups]);
 
   const calculateCareerStats = () => {
@@ -498,6 +511,10 @@ const Records = () => {
             {matchups && (
               <TopPerformancesSection allMatchups={matchups} yearMap={yearMap} />
             )}
+          </section>
+          <section>
+            <h2 className="text-lg font-semibold mb-4">Points Against</h2>
+            <PointsAgainstSection {...pointsAgainst} yearMap={yearMap} />
           </section>
           <section>
             <h2 className="text-lg font-semibold mb-4">Points vs. the Playoffs</h2>
