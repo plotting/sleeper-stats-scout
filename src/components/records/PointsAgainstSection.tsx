@@ -39,7 +39,7 @@ function SeasonTable({ rows, yearMap, tone }: { rows: PointsAgainstRow[]; yearMa
 export function PointsAgainstSection({ most, fewest, career, yearMap }: { most: PointsAgainstRow[]; fewest: PointsAgainstRow[]; career: PointsAgainstRow[]; yearMap: Map<number, number> }) {
   return (
     <div className="space-y-8">
-      <div className="grid gap-8 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
         <div>
           <h3 className="text-sm font-semibold text-red-300 mb-1">Most points against, one season</h3>
           <p className="text-xs text-slate-500 mb-3">Regular season only, finished seasons.</p>

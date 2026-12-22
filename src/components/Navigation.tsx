@@ -1,12 +1,10 @@
 import { Fragment } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
   SheetClose,
 } from '@/components/ui/sheet';
 import {
@@ -16,7 +14,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Menu,
   Trophy,
   BookOpen,
   ArrowLeftRight,
@@ -32,6 +29,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useMoreMenu } from '@/components/mobile/MoreMenu';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useTeams } from '@/hooks/useTeams';
@@ -72,6 +70,7 @@ const moreLinks = [
 
 const Navigation = () => {
   const isMobile = useIsMobile();
+  const { open: moreOpen, setOpen: setMoreOpen } = useMoreMenu();
   const location = useLocation();
 
   const { data: allTeams, isLoading: teamsLoading } = useTeams();
@@ -124,25 +123,21 @@ const Navigation = () => {
   );
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-white/8 bg-[#020617]/80 backdrop-blur-md">
+    <nav className="sticky top-0 z-50 border-b border-white/8 bg-[#020617]/80 backdrop-blur-md pt-[env(safe-area-inset-top)]">
       <div className="container mx-auto px-4 h-14 flex items-center justify-between">
         {/* Brand */}
         <Link to="/" className="flex items-center gap-2 shrink-0">
           <div className="h-7 w-7 rounded-md bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center">
             <Trophy className="h-4 w-4 text-white" />
           </div>
-          <span className="font-bold text-sm hidden sm:block gradient-text">
+          <span className="font-bold text-sm gradient-text">
             Matzie's Dynasty
           </span>
         </Link>
 
         {isMobile ? (
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="text-slate-400 hover:text-white">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
+          // Opened from the bottom bar's "More" tab (no trigger button in the top bar on phones).
+          <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
             <SheetContent className="bg-[#020617] border-white/10">
               <SheetHeader>
                 <SheetTitle className="gradient-text text-left">Matzie's Dynasty</SheetTitle>

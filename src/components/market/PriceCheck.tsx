@@ -91,7 +91,7 @@ export function PriceCheck({ players, directory, trade }: { players: CalcAsset[]
 
       <div className="rounded-lg border border-sky-400/20 bg-sky-400/[0.04] p-3">
         <p className="text-[10px] uppercase tracking-widest text-sky-400 mb-2">Your trade</p>
-        <div className="grid md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div><p className="text-[11px] text-slate-500 mb-1">You get</p>{trade.get.map((a) => <MiniCalc key={a.key} a={a} />)}</div>
           <div><p className="text-[11px] text-slate-500 mb-1">You send</p>{trade.give.map((a) => <MiniCalc key={a.key} a={a} />)}</div>
         </div>
@@ -99,7 +99,7 @@ export function PriceCheck({ players, directory, trade }: { players: CalcAsset[]
 
       <p className="text-[10px] uppercase tracking-widest text-slate-500">Recent comparable trades</p>
       {data && data.trades.length === 0 && <p className="text-sm text-slate-500">No completed trades involving {chosen.label} in the collected data.</p>}
-      <div className="grid md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {data?.trades.map((t) => {
           const mine = t.sides.find((s) => s.g.some((a) => "p" in a && a.p === id)) ?? t.sides[0];
           const others = t.sides.filter((s) => s !== mine).flatMap((s) => s.g);

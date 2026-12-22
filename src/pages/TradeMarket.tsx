@@ -204,7 +204,7 @@ const FitReview = () => {
         <p className="text-sm font-semibold">Value fit</p>
         <button type="button" onClick={() => setOpen(!open)} className="text-xs text-blue-400 hover:underline">{open ? "Hide values" : "Show values"}</button>
       </div>
-      <div className="grid md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {runs.map((r) => (
           <div key={r.id} className="text-xs text-slate-400 space-y-1">
             <p className="text-slate-200 font-medium">{r.format === "sf" ? "Superflex" : "1QB"} · {r.n_trades.toLocaleString()} trades · {r.n_assets.toLocaleString()} assets · {new Date(r.ran_at).toLocaleDateString()}</p>
@@ -234,7 +234,7 @@ const FitReview = () => {
         ))}
       </div>
       {open && values && (
-        <div className="grid md:grid-cols-2 gap-6 pt-2 border-t border-white/5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-white/5">
           <div>
             <p className="text-xs font-semibold text-sky-400 mb-1">Top players (1QB, 10+ trades)</p>
             {values.players.map((p) => (
@@ -275,7 +275,7 @@ const Movers = ({ entries, values }: { entries: CalcAsset[]; values: Map<string,
       {isLoading ? <p className="text-xs text-slate-500">Loading…</p> : !list ? (
         <p className="text-xs text-slate-500">Not enough history yet — values are saved after every fit, so movers appear once there is a {days}-day-old snapshot.</p>
       ) : (
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {([["Rising", list.up, "text-emerald-400"], ["Falling", list.down, "text-red-400"]] as const).map(([label, rows, color]) => (
             <div key={label} className="space-y-2">
               <p className={cn("text-xs font-semibold", color)}>{label}</p>

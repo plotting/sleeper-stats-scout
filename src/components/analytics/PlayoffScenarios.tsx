@@ -151,7 +151,7 @@ export default function PlayoffScenarios({
               {t.status === "clinched" && !t.buckets.some((b) => b.tie) && <p className="mt-2 text-sm text-slate-400">In whatever else happens.</p>}
               {t.status === "eliminated" && <p className="mt-2 text-sm text-slate-400">Out whatever else happens.</p>}
               {t.status !== "eliminated" && (t.status !== "clinched" || t.buckets.some((b) => b.tie)) && (
-                <div className="mt-2 grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, t.buckets.length)}, minmax(0, 1fr))` }}>
+                <div className="mt-2 grid grid-cols-1 gap-3 md:[grid-template-columns:var(--cols)]" style={{ ['--cols' as string]: `repeat(${Math.max(1, t.buckets.length)}, minmax(0, 1fr))` }}>
                   {t.buckets.map((b) => (
                     <div key={b.wins} className="rounded-md border border-white/5 bg-black/20 p-2 min-w-[210px]">
                       <div className="flex items-baseline justify-between gap-2">

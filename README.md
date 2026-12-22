@@ -39,6 +39,12 @@ Navigate to `/admin` in the app to sync data from the Sleeper API. The sync page
 - Sync draft picks
 - Sync trades
 
+## Install on your phone
+
+The site is an installable web app (no app store). **iPhone:** open it in Safari, tap Share, then Add to Home Screen. **Android:** open it in Chrome, tap Install app (or the in-page Install button). It opens full screen with its own icon; the app shell is cached, but league data always loads live, so it needs a connection.
+
+Icons are generated from `public/favicon.svg` with `node scripts/make-icons.mjs`.
+
 ## Deploying
 
 Build for production:

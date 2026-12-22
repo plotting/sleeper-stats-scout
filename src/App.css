@@ -5,6 +5,11 @@
   text-align: center;
 }
 
+/* Phones: use the full width; the pages bring their own side padding. */
+@media (max-width: 767px) {
+  #root { padding: 0; }
+}
+
 .logo {
   height: 6em;
   padding: 1.5em;

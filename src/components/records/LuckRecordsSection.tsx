@@ -39,7 +39,7 @@ export const LuckRecordsSection = ({ matchups, yearMap }: { matchups: MatchupSco
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {METRICS.map((m) => (
           <Card key={m.key} className="p-6 border-white/10 bg-[#0f172a]">
             <h3 className="text-lg font-semibold">{m.title}</h3>

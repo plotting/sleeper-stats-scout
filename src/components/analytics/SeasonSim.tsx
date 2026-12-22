@@ -182,7 +182,7 @@ export default function SeasonSim({
           {gamesByWeek.map(({ week, games }) => (
             <div key={week}>
               <p className="text-xs font-semibold text-slate-400 mb-1">Week {week}</p>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 {games.map((g) => {
                   const key = gameKey(g);
                   const lock = locks.get(key);

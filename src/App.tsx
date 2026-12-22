@@ -2,6 +2,9 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-d
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Navigation from "./components/Navigation";
+import BottomNav from "./components/mobile/BottomNav";
+import InstallHint from "./components/mobile/InstallHint";
+import { MoreMenuProvider } from "./components/mobile/MoreMenu";
 import Seasons from "./pages/Seasons";
 import TeamPage from "./pages/TeamPage";
 import WeeklyScores from "./pages/WeeklyScores";
@@ -41,9 +44,10 @@ function App() {
       <PlayoffConfigProvider>
       <TooltipProvider>
       <Router>
+        <MoreMenuProvider>
         <div className="min-h-screen bg-background">
           <Navigation />
-          <main className="container mx-auto py-6 px-4">
+          <main className="container mx-auto py-6 px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-6">
             <Routes>
               <Route path="/" element={<Seasons />} />
               <Route path="/team/:id" element={<TeamPage />} />
@@ -69,7 +73,10 @@ function App() {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </main>
+          <InstallHint />
+          <BottomNav />
         </div>
+        </MoreMenuProvider>
       </Router>
       </TooltipProvider>
       </PlayoffConfigProvider>

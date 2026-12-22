@@ -59,7 +59,7 @@ export function LineupImpact({ you, partner, slots, league }: { you: TeamSide; p
         <p className="text-sm font-bold">Lineup impact</p>
         <p className="text-xs text-slate-500">Each team's best starting lineup for your format before and after the trade, scored by recent production (annual VORP). Position rank is among all teams (1 = strongest). Rookies and players with no stats count as bench.</p>
       </div>
-      <div className="grid md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <TeamCard side={you} slots={slots} league={league} />
         <TeamCard side={partner} slots={slots} league={league} />
       </div>

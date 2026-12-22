@@ -30,7 +30,7 @@ export function SellHighBuyLow({ you, others }: { you: FinderTeam; others: Finde
       {!haveHistory ? (
         <p className="text-xs text-slate-500">Not enough value history yet: 7-day changes appear a week after the daily fit started saving values.</p>
       ) : (
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
             <p className="text-xs font-semibold text-emerald-400">Sell high: yours that rose</p>
             {sell.length === 0 && <p className="text-xs text-slate-500">None up {MIN_CHANGE}%+</p>}

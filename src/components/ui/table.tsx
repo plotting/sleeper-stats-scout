@@ -6,10 +6,15 @@ const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement>
 >(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
+  <div className="relative w-full overflow-auto overscroll-x-contain">
     <table
       ref={ref}
-      className={cn("w-full caption-bottom text-sm", className)}
+      className={cn(
+        "w-full caption-bottom text-sm",
+        // Opt in with data-sticky-first: the first column stays put while the rest scrolls sideways on phones.
+        "[&[data-sticky-first]_tr>*:first-child]:sticky [&[data-sticky-first]_tr>*:first-child]:left-0 [&[data-sticky-first]_tr>*:first-child]:z-10 [&[data-sticky-first]_tr>*:first-child]:bg-background",
+        className
+      )}
       {...props}
     />
   </div>

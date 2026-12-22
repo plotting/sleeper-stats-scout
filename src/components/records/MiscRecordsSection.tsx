@@ -27,7 +27,7 @@ export const MiscRecordsSection = ({
   worstRecords,
 }: MiscRecordsSectionProps) => {
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       <p className="md:col-span-2 text-sm text-muted-foreground -mb-2">
         These are single-season all-play records. For a career-long composite ranking (all-play
         win%, PPG, titles, and playoff rate combined), see{" "}
