@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Navigation from "./components/Navigation";
 import BottomNav from "./components/mobile/BottomNav";
+import InstallHint from "./components/mobile/InstallHint";
 import { MoreMenuProvider } from "./components/mobile/MoreMenu";
 import Seasons from "./pages/Seasons";
 import TeamPage from "./pages/TeamPage";
@@ -72,6 +73,7 @@ function App() {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </main>
+          <InstallHint />
           <BottomNav />
         </div>
         </MoreMenuProvider>
