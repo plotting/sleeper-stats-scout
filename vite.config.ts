@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { execSync } from "child_process";
+import { VitePWA } from "vite-plugin-pwa";
+import { manifest } from "./src/pwa/manifest";
 
 // Short commit id shown on the admin pages so it's easy to tell which build you are looking at.
 function buildId(): string {
@@ -17,7 +19,16 @@ export default defineConfig({
     host: "::",
     port: 8080,
   },
-  plugins: [react()],
+  plugins: [
+    react(),
+    // App shell only is precached; data requests (Supabase/Sleeper) are never cached so numbers are never stale.
+    VitePWA({
+      registerType: "autoUpdate",
+      manifest,
+      includeAssets: ["favicon.svg", "icons/apple-touch-icon.png"],
+      workbox: { navigateFallback: "/index.html", runtimeCaching: [], globIgnores: ["data/**"] },
+    }),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
