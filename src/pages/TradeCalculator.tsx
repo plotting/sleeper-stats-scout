@@ -383,7 +383,7 @@ const Calculator = () => {
           {leagueReady && youTeam && <SellHighBuyLow you={{ rosterId: youTeam.rosterId, name: youTeam.name, assets: youAssets }} others={otherTeams} />}
 
           <div ref={captureRef} className="space-y-4 rounded-2xl" hidden={leagueMode && !!teams && !partnerTeam}>
-            <Card className="border-white/10 p-5 grid md:grid-cols-2 gap-8">
+            <Card className="border-white/10 p-5 grid grid-cols-1 md:grid-cols-2 gap-8">
               <Side title="You receive" assets={receiveP} total={result.recv} onRemove={remove(setReceive)}>
                 <AssetSearch entries={partnerOffer} taken={taken} onAdd={add(setReceive)} placeholder={inLeague ? `Search ${partnerTeam?.name ?? "their"} roster & picks…` : undefined} />
               </Side>

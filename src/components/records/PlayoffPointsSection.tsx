@@ -40,7 +40,7 @@ function PointsTable({ rows, yearMap, tone }: { rows: SeasonTeamPoints[]; yearMa
 /** Regular-season points vs the playoffs: the most points that still missed, the fewest that still got in. */
 export function PlayoffPointsSection({ missedMost, madeLeast, yearMap }: { missedMost: SeasonTeamPoints[]; madeLeast: SeasonTeamPoints[]; yearMap: Map<number, number> }) {
   return (
-    <div className="grid gap-8 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
       <div>
         <h3 className="text-sm font-semibold text-red-300 mb-1">Most points to miss the playoffs</h3>
         <p className="text-xs text-slate-500 mb-3">Highest-scoring regular seasons by a team that wasn't in the playoff bracket.</p>

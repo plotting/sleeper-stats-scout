@@ -19,7 +19,7 @@ interface TeamStatsCardsProps {
 const TeamStatsCards = ({ teamRecords, consolationRecords, isLoading }: TeamStatsCardsProps) => {
   if (isLoading) {
     return (
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-8">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4 mb-8">
         {[...Array(4)].map((_, i) => (
           <Card key={i} className="p-6">
             <h3 className="text-sm font-medium text-muted-foreground mb-2">Loading...</h3>
@@ -66,7 +66,7 @@ const TeamStatsCards = ({ teamRecords, consolationRecords, isLoading }: TeamStat
   const consolationAvgPoints = consolationGames > 0 ? consolationPointsFor / consolationGames : 0;
 
   return (
-    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4 mb-8">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4 mb-8">
       <Card className="p-6">
         <h3 className="text-sm font-medium text-muted-foreground mb-2">Record</h3>
         <div>

@@ -31,7 +31,7 @@ export function DurabilityCard({ players }: { players: Array<CalcAsset & { side:
         <p className="text-sm font-bold">Durability</p>
         <p className="text-xs text-slate-500">Games missed per completed season. Seasons with no games between a player's first and last count as fully missed; this is not an injury report.</p>
       </div>
-      <div className="grid md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {players.map((p) => {
           const d = data ? durabilityOf(data.get(p.label) ?? [], year) : null;
           return (

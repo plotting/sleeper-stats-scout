@@ -51,7 +51,7 @@ export function TradeReport({ receive, send, depth, subtitle }: { receive: CalcA
           Injury watch: {injured.map((a) => `${a.label} (${a.meta!.injury})`).join(", ")}. Values don't adjust for injuries.
         </p>
       )}
-      <div className="grid md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {list(receive, r.recv, "You receive", "text-emerald-400")}
         {list(send, r.sent, "You send", "text-red-400")}
       </div>

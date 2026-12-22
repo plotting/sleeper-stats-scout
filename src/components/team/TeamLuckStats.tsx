@@ -78,7 +78,7 @@ const TeamLuckStats = ({ teamId, selectedSeason }: { teamId: number; selectedSea
   return (
     <Card className="p-6 mb-8">
       <h3 className="text-sm font-medium text-muted-foreground mb-4">Scoring quirks <span className="font-normal">· regular season, official scores, {selectedSeason === "career" ? "career" : `${getSeasonYear(Number(selectedSeason))}`}</span></h3>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Tile
           title="Highest-scoring loser of the week" value={String(s.topLosses.length)}
           lines={[s.highestLoss ? `Most points in a loss: ${fmt(s.highestLoss.score)} (${when(s.highestLoss)})` : "No losses", "Best score among that week's losing teams"]}
@@ -97,7 +97,7 @@ const TeamLuckStats = ({ teamId, selectedSeason }: { teamId: number; selectedSea
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 mt-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 mt-4">
         {listOf("Every time the highest-scoring loser", s.topLosses, "Weeks this team lost but scored more than every other losing team, newest first.")}
         {listOf("Every time the lowest-scoring winner", s.bottomWins, "Weeks this team won but scored less than every other winning team, newest first.")}
       </div>

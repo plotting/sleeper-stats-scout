@@ -116,3 +116,10 @@ table tbody tr:hover {
   background: rgba(255,255,255,0.03);
   border-color: rgba(255,255,255,0.08);
 }
+
+/* Phones: pages nest a second .container inside <main>; drop its padding so content uses the width.
+   Tab lists start at the left so the first tab can't be clipped off-screen when they scroll. */
+@media (max-width: 767px) {
+  main .container { padding-left: 0; padding-right: 0; }
+  [role="tablist"] { justify-content: flex-start !important; }
+}

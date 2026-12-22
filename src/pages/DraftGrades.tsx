@@ -501,7 +501,7 @@ function AllTimeTabContent({ expectedVorpCurve, curveReady }: {
           </CardHeader>
           <CardContent className="pt-2 space-y-6">
             {/* Trophy cards + round-value profile — the career-level snapshot */}
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {selected.bestPick && (
                 <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-3">
                   <p className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider mb-1">Best Pick</p>
@@ -899,7 +899,7 @@ const DraftGrades = () => {
       </header>
 
       {/* ── Page tabs ──────────────────────────────────────────────────────── */}
-      <div className="flex gap-1 rounded-lg border border-white/10 p-1 w-fit">
+      <div className="flex gap-1 rounded-lg border border-white/10 p-1 w-fit max-w-full overflow-x-auto">
         {PAGE_TABS.map(({ key, label }) => (
           <button
             key={key}
@@ -921,7 +921,7 @@ const DraftGrades = () => {
         <div className="space-y-4">
 
           {/* Sub-tab toggle */}
-          <div className="flex gap-1 rounded-lg border border-white/10 p-1 w-fit">
+          <div className="flex gap-1 rounded-lg border border-white/10 p-1 w-fit max-w-full overflow-x-auto">
             {([
               { key: "picks",  label: "By Pick"  },
               { key: "byteam", label: "By Team"  },

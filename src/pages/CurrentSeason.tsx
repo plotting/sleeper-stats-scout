@@ -331,7 +331,7 @@ const CurrentSeason = () => {
       </header>
 
       {/* ── Tab toggle ── */}
-      <div className="flex gap-1 rounded-lg border border-white/10 p-1 w-fit">
+      <div className="flex gap-1 rounded-lg border border-white/10 p-1 w-fit max-w-full overflow-x-auto">
         {([
           { key: "season", label: "S14 '26" },
           { key: "recaps", label: "Recaps"  },

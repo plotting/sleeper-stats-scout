@@ -131,7 +131,7 @@ export const AllTimeScheduleRecords = ({ matchups }: AllTimeScheduleRecordsProps
   const { hardest, easiest } = calculateScheduleRecords();
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       <Card className="p-6 border-white/10 bg-[#0f172a]">
         <h2 className="text-xl font-semibold mb-4">Hardest Schedules of All Time</h2>
         <Table>

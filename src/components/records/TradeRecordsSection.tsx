@@ -120,7 +120,7 @@ export function TradeRecordsSection() {
   }, [items, teamNameById]);
 
   return (
-    <div className="grid gap-6 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
       <Card className="p-6 border-white/10 bg-[#0f172a]">
         <h2 className="text-xl font-semibold mb-4">Most Trades by Team</h2>
         <Table>
