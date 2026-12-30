@@ -13,6 +13,8 @@ import { TopPerformancesSection } from "@/components/records/TopPerformancesSect
 import { TradeRecordsSection } from "@/components/records/TradeRecordsSection";
 import ScoreStreaks from "@/components/records/ScoreStreaks";
 import { PlayoffPointsSection } from "@/components/records/PlayoffPointsSection";
+import { MarginBucketsSection } from "@/components/records/MarginBucketsSection";
+import { marginBuckets } from "@/utils/marginBuckets";
 import { PointsAgainstSection } from "@/components/records/PointsAgainstSection";
 import { careerPointsAgainst, seasonPointsAgainst } from "@/utils/pointsAgainst";
 import { playoffPointExtremes, seasonTeamPoints } from "@/utils/playoffPoints";
@@ -511,6 +513,10 @@ const Records = () => {
             {matchups && (
               <TopPerformancesSection allMatchups={matchups} yearMap={yearMap} />
             )}
+          </section>
+          <section>
+            <h2 className="text-lg font-semibold mb-4">Margin of Victory</h2>
+            {matchups && <MarginBucketsSection data={marginBuckets(matchups)} />}
           </section>
           <section>
             <h2 className="text-lg font-semibold mb-4">Points Against</h2>
