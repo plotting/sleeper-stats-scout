@@ -313,6 +313,33 @@ export type Database = {
         }
         Relationships: []
       }
+      team_week_lineups: {
+        Row: {
+          players: Json
+          roster_positions: string[]
+          season_id: number
+          synced_at: string
+          team_id: number
+          week_number: number
+        }
+        Insert: {
+          players: Json
+          roster_positions: string[]
+          season_id: number
+          synced_at?: string
+          team_id: number
+          week_number: number
+        }
+        Update: {
+          players?: Json
+          roster_positions?: string[]
+          season_id?: number
+          synced_at?: string
+          team_id?: number
+          week_number?: number
+        }
+        Relationships: []
+      }
       teams: {
         Row: {
           created_at: string

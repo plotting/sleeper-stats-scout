@@ -65,7 +65,7 @@ interface RawProjectionRow {
 
 const weekProjCache = new Map<string, Promise<ProjectedPlayer[] | null>>();
 
-async function fetchWeekProjections(season: string, week: number): Promise<ProjectedPlayer[] | null> {
+export async function fetchWeekProjections(season: string, week: number): Promise<ProjectedPlayer[] | null> {
   const key = `${season}-${week}`;
   if (weekProjCache.has(key)) return weekProjCache.get(key)!;
 

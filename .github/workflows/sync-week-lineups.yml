@@ -1,0 +1,26 @@
+name: Sync playoff-week lineups
+
+# Saves each team's roster, pre-week projections and actual player points for every playoff week, for Parallel Universe.
+# Run by hand after a season's playoffs finish (and once to backfill past seasons).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: sync-week-lineups
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsx scripts/sync-week-lineups.ts
+        env:
+          TSX_TSCONFIG_PATH: tsconfig.app.json
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
