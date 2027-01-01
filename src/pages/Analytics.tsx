@@ -1478,6 +1478,10 @@ function bPlayBracket(
   const getScore = (t: BracketEntry, week: number): { score: number; isActual: boolean } => {
     const s = getTeamPlayoffWeekScore(seasonMatchups, t.id, week);
     if (s != null) return { score: s, isActual: true }; // a real game that week: his actual score
+    // He does have a real game that week but its score isn't synced yet: a projected lineup would be a made-up
+    // number for a game that exists, so use his PPG until the scores arrive.
+    const scheduled = seasonMatchups.some((m) => m.week_number === week && (m.home_team_id === t.id || m.away_team_id === t.id));
+    if (scheduled) return { score: t.ppg, isActual: false };
     // No real game: his best lineup by pre-week projection, scored with those players' actual points.
     const l = seasonId != null ? lineupScores.get(lineupKey(seasonId, week, t.id)) : undefined;
     return l != null ? { score: l, isActual: false } : { score: t.ppg, isActual: false };
