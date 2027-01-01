@@ -62,6 +62,8 @@ export interface SleeperMatchup {
   /** Everyone on the roster that week, and the starting lineup in slot order ("0" = empty slot). */
   players?: string[] | null;
   starters?: string[] | null;
+  /** Points each rostered player scored that week (bench included). */
+  players_points?: Record<string, number> | null;
 }
 
 export interface SleeperDraft {

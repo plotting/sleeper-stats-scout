@@ -33,6 +33,7 @@ import { fetchLeagueRosters, fetchLeague, LEAGUE_ID } from "@/services/sleeperAp
 import { buildRosterToTeamMap } from "@/services/sleeperSync";
 import { computeTeamWeekProjections, type TeamWeekProjection } from "@/services/playerProjections";
 import { fmtOdds } from "@/utils/oddsFormat";
+import { projectedLineupScore, type LineupPlayer } from "@/utils/lineupFromProjections";
 import SeasonSim from "@/components/analytics/SeasonSim";
 import { fetchPlayoffSimHistory, type PlayoffSimHistoryRow } from "@/services/playoffSimHistory";
 
@@ -48,6 +49,30 @@ function signedFmt(n: number, decimals = 1): string {
 }
 
 // ─── Data hook ────────────────────────────────────────────────────────────────
+
+/** Best-by-projection lineup score for each team-week saved by scripts/sync-week-lineups.ts, keyed `${season}-${week}-${team}`. */
+type LineupScores = Map<string, number>;
+const lineupKey = (sid: number, week: number, teamId: number) => `${sid}-${week}-${teamId}`;
+
+function useLineupScores(): LineupScores {
+  const { data } = useQuery({
+    queryKey: ["team-week-lineups"],
+    queryFn: async () => {
+      const out: LineupScores = new Map();
+      const { data: rows, error } = await supabase.from("team_week_lineups").select("*");
+      if (error) return out; // table not created yet: fall back to PPG
+      for (const r of rows ?? []) {
+        const raw = r.players as Record<string, { pos: string; proj: number | null; pts: number }>;
+        const players: LineupPlayer[] = Object.entries(raw).map(([id, v]) => ({ id, pos: v.pos, proj: v.proj, pts: v.pts }));
+        if (!players.some((p) => p.proj != null)) continue; // projections weren't available for that week
+        out.set(lineupKey(r.season_id, r.week_number, r.team_id), projectedLineupScore(players, r.roster_positions).score);
+      }
+      return out;
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+  return data ?? new Map();
+}
 
 function useAnalyticsData(seasonId: string) {
   const { data: matchups, isLoading } = useQuery({
@@ -1404,7 +1429,7 @@ interface ParallelBracketGame {
   teamAId: number; teamAName: string; teamAScore: number;
   teamBId: number; teamBName: string; teamBScore: number;
   winnerId: number;
-  isActualGame: boolean; // false = one or both teams didn't play in that playoff week; fell back to PPG
+  isActualGame: boolean; // false = one or both teams had no real game that week: scored by best projected lineup (or PPG if that isn't saved)
 }
 
 /**
@@ -1429,12 +1454,15 @@ function getTeamPlayoffWeekScore(
 /**
  * Play out an AP-seeded bracket deterministically.
  * For each round, uses each team's actual score from the corresponding playoff week.
- * If a team didn't play in the real playoffs that week, falls back to their PPG.
+ * If a team had no real game that week, scores its best lineup by pre-week projection with those players' actual
+ * points (saved by scripts/sync-week-lineups.ts); falls back to their PPG when that isn't saved.
  * teams must be sorted by seed (index 0 = #1 seed).
  */
 function bPlayBracket(
   teams: BracketEntry[],
   seasonMatchups: MatchupScoresView[],
+  lineupScores: LineupScores = new Map(),
+  seasonId: number | null = null,
 ): { winnerId: number; games: ParallelBracketGame[] } {
   // Detect which playoff weeks are present (week >= 15 is the reliable indicator; is_playoff flag is unreliable)
   const playoffWeeks = [...new Set(
@@ -1449,7 +1477,10 @@ function bPlayBracket(
 
   const getScore = (t: BracketEntry, week: number): { score: number; isActual: boolean } => {
     const s = getTeamPlayoffWeekScore(seasonMatchups, t.id, week);
-    return s != null ? { score: s, isActual: true } : { score: t.ppg, isActual: false };
+    if (s != null) return { score: s, isActual: true }; // a real game that week: his actual score
+    // No real game: his best lineup by pre-week projection, scored with those players' actual points.
+    const l = seasonId != null ? lineupScores.get(lineupKey(seasonId, week, t.id)) : undefined;
+    return l != null ? { score: l, isActual: false } : { score: t.ppg, isActual: false };
   };
 
   const play = (a: BracketEntry, b: BracketEntry, round: string, week: number): BracketEntry => {
@@ -1515,6 +1546,7 @@ interface ParallelSeasonResult {
 function computeParallelUniverse(
   allMatchups: MatchupScoresView[],
   yearMap: Map<number, number>,
+  lineupScores: LineupScores,
 ): ParallelSeasonResult[] {
   const seasonIds = [
     ...new Set(allMatchups.map(m => m.season_id).filter((s): s is number => s != null))
@@ -1644,7 +1676,7 @@ function computeParallelUniverse(
     let bracketGames: ParallelBracketGame[] = [];
 
     if (playoffs.length > 0 && bracketTeams.length > 0) {
-      const result = bPlayBracket(bracketTeams, seasonMatchups);
+      const result = bPlayBracket(bracketTeams, seasonMatchups, lineupScores, sid);
       expectedChampId = result.winnerId;
       expectedChampName = ts.get(result.winnerId)?.name ?? '';
       bracketGames = result.games;
@@ -1673,9 +1705,10 @@ function ParallelUniverseTab({
   allMatchups: MatchupScoresView[];
   yearMap: Map<number, number>;
 }) {
+  const lineupScores = useLineupScores();
   const results = useMemo(
-    () => computeParallelUniverse(allMatchups, yearMap),
-    [allMatchups, yearMap],
+    () => computeParallelUniverse(allMatchups, yearMap, lineupScores),
+    [allMatchups, yearMap, lineupScores],
   );
 
   // Default to the most recently completed season (has bracket games), not the current in-progress season
@@ -1825,7 +1858,7 @@ function ParallelUniverseTab({
               <p className="text-xs text-slate-500 mb-3">
                 Bracket played using actual playoff scores, re-seeded by all-play win%.
                 {gamesByRound.some(g => !g.isActualGame) && (
-                  <span className="text-amber-400/70 ml-1">† = teams never met; PPG used as tiebreaker.</span>
+                  <span className="text-amber-400/70 ml-1">† = a team had no real game that week: its best lineup by pre-week projection, scored with those players' actual points (season PPG if not saved yet).</span>
                 )}
               </p>
 
@@ -1943,7 +1976,7 @@ function finishPts(place: number): number {
   return 0;
 }
 
-function computeCareerPowerRankings(allMatchups: MatchupScoresView[]): CareerPowerRow[] {
+function computeCareerPowerRankings(allMatchups: MatchupScoresView[], lineupScores: LineupScores): CareerPowerRow[] {
   if (allMatchups.length === 0) return [];
 
   const seasonIds = [...new Set(allMatchups.map((m) => m.season_id).filter((s): s is number => s != null))];
@@ -2149,7 +2182,7 @@ function computeCareerPowerRankings(allMatchups: MatchupScoresView[]): CareerPow
         return { id: tid, name: teamData.get(tid)?.name ?? `Team ${tid}`, ppg, pStd };
       });
     if (apBracketTeams.length > 0 && placements.size > 0) {
-      const { winnerId } = bPlayBracket(apBracketTeams, seasonMatchups);
+      const { winnerId } = bPlayBracket(apBracketTeams, seasonMatchups, lineupScores, sid);
       if (winnerId > 0 && teamData.has(winnerId)) {
         teamData.get(winnerId)!.expectedTitles++;
       }
@@ -2200,7 +2233,8 @@ function computeCareerPowerRankings(allMatchups: MatchupScoresView[]): CareerPow
 }
 
 function CareerPowerRankings({ allMatchups }: { allMatchups: MatchupScoresView[] }) {
-  const rows = useMemo(() => computeCareerPowerRankings(allMatchups), [allMatchups]);
+  const lineupScores = useLineupScores();
+  const rows = useMemo(() => computeCareerPowerRankings(allMatchups, lineupScores), [allMatchups, lineupScores]);
 
   if (rows.length === 0) return <p className="text-slate-400 text-sm">No career data available.</p>;
 
